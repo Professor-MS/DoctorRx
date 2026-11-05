@@ -158,10 +158,21 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
             ))
             .ToListAsync(cancellationToken);
 
-        const int MaxCountCap = 10_000;
-        var totalCountRaw = await dbQuery.Take(MaxCountCap + 1).CountAsync(cancellationToken);
-        bool isCapped = totalCountRaw > MaxCountCap;
-        int totalCount = isCapped ? MaxCountCap : totalCountRaw;
+        int totalCount;
+        bool isCapped = false;
+
+        if (pageNumber == 1 && items.Count < pageSize)
+        {
+            totalCount = items.Count;
+            isCapped = false;
+        }
+        else
+        {
+            int maxCap = !string.IsNullOrWhiteSpace(criteria.SearchText) ? 2_000 : 10_000;
+            var totalCountRaw = await dbQuery.Take(maxCap + 1).CountAsync(cancellationToken);
+            isCapped = totalCountRaw > maxCap;
+            totalCount = isCapped ? maxCap : totalCountRaw;
+        }
 
         return new PrescriptionHistoryPagedResult(items, totalCount, isCapped, pageNumber, pageSize);
     }
@@ -169,9 +180,9 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
     public async Task<int> GetPrescriptionCountAsync(PrescriptionSearchCriteria criteria, CancellationToken cancellationToken = default)
     {
         var dbQuery = await BuildFilterQueryAsync(criteria, cancellationToken);
-        const int MaxCountCap = 10_000;
-        var raw = await dbQuery.Take(MaxCountCap + 1).CountAsync(cancellationToken);
-        return Math.Min(raw, MaxCountCap);
+        int maxCap = !string.IsNullOrWhiteSpace(criteria.SearchText) ? 2_000 : 10_000;
+        var raw = await dbQuery.Take(maxCap + 1).CountAsync(cancellationToken);
+        return Math.Min(raw, maxCap);
     }
 
     private async Task<IQueryable<Prescription>> BuildFilterQueryAsync(PrescriptionSearchCriteria criteria, CancellationToken cancellationToken)
