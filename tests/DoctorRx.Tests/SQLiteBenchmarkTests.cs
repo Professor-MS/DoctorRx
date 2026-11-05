@@ -609,21 +609,78 @@ public class SQLiteBenchmarkTests : IDisposable
         });
         _output.WriteLine($"[Benchmark Result] Sort by patient name: Median = {nameSortMed:F1} ms, p95 = {nameSortP95:F1} ms");
 
-        // 1g. Rare-term search ('zyxrarecase' - matches 1 out of 500,000 records)
+        // Case 1: Rare term ('zyxrarecase' - matches 1 out of 500,000 records) -> Target <= 200 ms
         var (rareMed, rareP95, rareRuns) = await MeasureMultiRunAsync(async () =>
         {
             var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "zyxrarecase", PageSize: 50));
             Assert.Single(res.Items);
         });
-        _output.WriteLine($"[Benchmark Result] Rare-term search ('zyxrarecase' on 500k records, 1 match): Median = {rareMed:F1} ms, p95 = {rareP95:F1} ms (Runs: {string.Join(", ", rareRuns)} ms)");
+        _output.WriteLine($"[Benchmark Result] (1) Rare-term search ('zyxrarecase' on 500k records, 1 match): Median = {rareMed:F1} ms, p95 = {rareP95:F1} ms (Runs: {string.Join(", ", rareRuns)} ms)");
+        Assert.True(rareMed <= 200, $"Rare-term search median took {rareMed} ms, target <= 200 ms");
 
-        // 1h. No-match search ('nomatchterm999' - matches 0 out of 500,000 records)
+        // Case 2: No-match ('nomatchterm999' - matches 0 out of 500,000 records) -> Target <= 200 ms
         var (noMatchMed, noMatchP95, noMatchRuns) = await MeasureMultiRunAsync(async () =>
         {
             var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "nomatchterm999", PageSize: 50));
             Assert.Empty(res.Items);
         });
-        _output.WriteLine($"[Benchmark Result] No-match search ('nomatchterm999' on 500k records, 0 matches): Median = {noMatchMed:F1} ms, p95 = {noMatchP95:F1} ms (Runs: {string.Join(", ", noMatchRuns)} ms)");
+        _output.WriteLine($"[Benchmark Result] (2) No-match search ('nomatchterm999' on 500k records, 0 matches): Median = {noMatchMed:F1} ms, p95 = {noMatchP95:F1} ms (Runs: {string.Join(", ", noMatchRuns)} ms)");
+        Assert.True(noMatchMed <= 200, $"No-match search median took {noMatchMed} ms, target <= 200 ms");
+
+        // Case 3: Very common term ('amoxicillin' - matches 500,000 records) -> Target <= 500 ms
+        _output.WriteLine($"[Benchmark Result] (3) Very common term search ('amoxicillin' on 500k records, 500k matches): Median = {medMed:F1} ms, p95 = {medP95:F1} ms (Runs: {string.Join(", ", medRuns)} ms)");
+        Assert.True(medMed <= 500, $"Very common term search median took {medMed} ms, target <= 500 ms");
+
+        // Case 4: Two-word AND search ('amoxicillin zyxrarecase' [common AND rare] and 'benchmark patient' [common AND common]) -> Target <= 200 ms
+        var (twoWordRareMed, twoWordRareP95, twoWordRareRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "amoxicillin zyxrarecase", PageSize: 50));
+            Assert.Single(res.Items);
+        });
+        _output.WriteLine($"[Benchmark Result] (4a) Two-word AND search ('amoxicillin zyxrarecase', 1 match): Median = {twoWordRareMed:F1} ms, p95 = {twoWordRareP95:F1} ms (Runs: {string.Join(", ", twoWordRareRuns)} ms)");
+        Assert.True(twoWordRareMed <= 200, $"Two-word AND search median took {twoWordRareMed} ms, target <= 200 ms");
+
+        var (twoWordCommonMed, twoWordCommonP95, twoWordCommonRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "benchmark patient", PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (4b) Two-word AND search ('benchmark patient', 500k matches): Median = {twoWordCommonMed:F1} ms, p95 = {twoWordCommonP95:F1} ms (Runs: {string.Join(", ", twoWordCommonRuns)} ms)");
+        Assert.True(twoWordCommonMed <= 200, $"Two-word AND search common median took {twoWordCommonMed} ms, target <= 200 ms");
+
+        // Case 5: Search combined with date or patient filter -> Target <= 200 ms
+        var (dateFilterMed, dateFilterP95, dateFilterRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
+                SearchText: "amoxicillin",
+                DatePreset: PrescriptionDatePreset.Today,
+                PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (5a) Search combined with date filter ('amoxicillin' + Today): Median = {dateFilterMed:F1} ms, p95 = {dateFilterP95:F1} ms (Runs: {string.Join(", ", dateFilterRuns)} ms)");
+        Assert.True(dateFilterMed <= 200, $"Search combined with date filter median took {dateFilterMed} ms, target <= 200 ms");
+
+        var (patientFilterMed, patientFilterP95, patientFilterRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
+                SearchText: "amoxicillin",
+                PatientId: patientId,
+                PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (5b) Search combined with patient filter ('amoxicillin' + PatientId): Median = {patientFilterMed:F1} ms, p95 = {patientFilterP95:F1} ms (Runs: {string.Join(", ", patientFilterRuns)} ms)");
+        Assert.True(patientFilterMed <= 200, $"Search combined with patient filter median took {patientFilterMed} ms, target <= 200 ms");
+
+        var (rareDateMed, rareDateP95, rareDateRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
+                SearchText: "zyxrarecase",
+                DatePreset: PrescriptionDatePreset.Today,
+                PageSize: 50));
+            Assert.Single(res.Items);
+        });
+        _output.WriteLine($"[Benchmark Result] (5c) Search combined with date filter ('zyxrarecase' + Today, 1 match): Median = {rareDateMed:F1} ms, p95 = {rareDateP95:F1} ms (Runs: {string.Join(", ", rareDateRuns)} ms)");
+        Assert.True(rareDateMed <= 200, $"Search rare combined with date filter median took {rareDateMed} ms, target <= 200 ms");
 
         // 2. Open one prescription timing (detailed lookup with items snapshot)
         sw.Restart();

@@ -252,65 +252,67 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
 
                 if (isIndexAvailable)
                 {
-                    foreach (var token in parsedTokens)
+                    bool hasTokensInDb = await Context.PrescriptionSearchTokens.AnyAsync(cancellationToken);
+                    HashSet<int>? candidateIds = null;
+                    var nonSelectiveTokens = new List<SearchNormalizer.ParsedQueryToken>();
+
+                    if (hasTokensInDb)
                     {
-                        if (token.IsRxNumberPrefix && token.RxNumberWithoutPrefix != null)
+                        const int SelectiveThreshold = 2000;
+                        bool foundZeroMatch = false;
+
+                        foreach (var token in parsedTokens)
                         {
-                            var fullNorm = token.NormalizedToken;
-                            var withoutPrefix = token.RxNumberWithoutPrefix;
-                            dbQuery = dbQuery.Where(p => Context.PrescriptionSearchTokens.Any(x =>
-                                x.PrescriptionId == p.Id &&
-                                x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
-                                (x.Token == fullNorm || x.Token == withoutPrefix)));
-                        }
-                        else if (token.IsAmendment)
-                        {
-                            var norm = token.NormalizedToken;
-                            var withHyphen = norm.StartsWith('-') ? norm : $"-{norm}";
-                            var withoutHyphen = norm.StartsWith('-') ? norm[1..] : norm;
-                            dbQuery = dbQuery.Where(p => Context.PrescriptionSearchTokens.Any(x =>
-                                x.PrescriptionId == p.Id &&
-                                x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
-                                (x.Token == withHyphen || x.Token == withoutHyphen)));
-                        }
-                        else if (token.IsRecordNumberPrefix && token.RecordNumberDigits != null)
-                        {
-                            var recDigits = token.RecordNumberDigits;
-                            var recNorm = token.NormalizedToken;
-                            dbQuery = dbQuery.Where(p =>
-                                Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == recDigits || x.Token == recNorm)) ||
-                                Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId && x.TokenType == SearchTokenType.RecordNumber && (x.Token == recDigits || x.Token == recNorm)));
-                        }
-                        else if (token.IsDigitsOnly)
-                        {
-                            var digits = token.StrippedDigits;
-                            var norm = token.NormalizedToken;
-                            if (digits.Length >= 3)
+                            var candidates = await GetCandidatePrescriptionIdsForTokenAsync(token, SelectiveThreshold, cancellationToken);
+                            if (candidates != null)
                             {
-                                var prefix = $"{digits}%";
-                                dbQuery = dbQuery.Where(p =>
-                                    Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == digits || x.Token == norm)) ||
-                                    Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId &&
-                                        ((x.TokenType == SearchTokenType.PhoneSuffix && EF.Functions.Like(x.Token, prefix)) ||
-                                         (x.TokenType == SearchTokenType.RecordNumber && x.Token == digits))));
+                                if (candidates.Count == 0)
+                                {
+                                    foundZeroMatch = true;
+                                    break;
+                                }
+
+                                if (candidateIds == null)
+                                {
+                                    candidateIds = new HashSet<int>(candidates);
+                                }
+                                else
+                                {
+                                    candidateIds.IntersectWith(candidates);
+                                    if (candidateIds.Count == 0)
+                                    {
+                                        foundZeroMatch = true;
+                                        break;
+                                    }
+                                }
                             }
                             else
                             {
-                                dbQuery = dbQuery.Where(p =>
-                                    Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == digits || x.Token == norm)) ||
-                                    Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId && x.TokenType == SearchTokenType.RecordNumber && x.Token == digits));
+                                nonSelectiveTokens.Add(token);
                             }
                         }
-                        else
+
+                        if (foundZeroMatch)
                         {
-                            var prefix = $"{token.NormalizedToken}%";
-                            var norm = token.NormalizedToken;
-                            dbQuery = dbQuery.Where(p =>
-                                Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == norm || EF.Functions.Like(x.Token, prefix))) ||
-                                Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId &&
-                                    ((x.TokenType == SearchTokenType.NameWord && EF.Functions.Like(x.Token, prefix)) ||
-                                     (x.TokenType == SearchTokenType.RecordNumber && x.Token == norm))));
+                            dbQuery = dbQuery.Where(p => false);
+                            return dbQuery;
                         }
+
+                        if (candidateIds != null)
+                        {
+                            var idList = candidateIds.ToList();
+                            dbQuery = dbQuery.Where(p => idList.Contains(p.Id));
+                        }
+                    }
+                    else
+                    {
+                        nonSelectiveTokens.AddRange(parsedTokens);
+                    }
+
+                    // For non-selective (common) tokens, apply the EXISTS subquery filter
+                    foreach (var token in nonSelectiveTokens)
+                    {
+                        ApplyTokenExistsFilter(ref dbQuery, token);
                     }
                 }
                 else
@@ -334,6 +336,228 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
         }
 
         return dbQuery;
+    }
+
+    private void ApplyTokenExistsFilter(ref IQueryable<Prescription> dbQuery, SearchNormalizer.ParsedQueryToken token)
+    {
+        if (token.IsRxNumberPrefix && token.RxNumberWithoutPrefix != null)
+        {
+            var fullNorm = token.NormalizedToken;
+            var withoutPrefix = token.RxNumberWithoutPrefix;
+            dbQuery = dbQuery.Where(p => Context.PrescriptionSearchTokens.Any(x =>
+                x.PrescriptionId == p.Id &&
+                x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
+                (x.Token == fullNorm || x.Token == withoutPrefix)));
+        }
+        else if (token.IsAmendment)
+        {
+            var norm = token.NormalizedToken;
+            var withHyphen = norm.StartsWith('-') ? norm : $"-{norm}";
+            var withoutHyphen = norm.StartsWith('-') ? norm[1..] : norm;
+            dbQuery = dbQuery.Where(p => Context.PrescriptionSearchTokens.Any(x =>
+                x.PrescriptionId == p.Id &&
+                x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
+                (x.Token == withHyphen || x.Token == withoutHyphen)));
+        }
+        else if (token.IsRecordNumberPrefix && token.RecordNumberDigits != null)
+        {
+            var recDigits = token.RecordNumberDigits;
+            var recNorm = token.NormalizedToken;
+            dbQuery = dbQuery.Where(p =>
+                Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == recDigits || x.Token == recNorm)) ||
+                Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId && x.TokenType == SearchTokenType.RecordNumber && (x.Token == recDigits || x.Token == recNorm)));
+        }
+        else if (token.IsDigitsOnly)
+        {
+            var digits = token.StrippedDigits;
+            var norm = token.NormalizedToken;
+            if (digits.Length >= 3)
+            {
+                var prefix = $"{digits}%";
+                dbQuery = dbQuery.Where(p =>
+                    Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == digits || x.Token == norm)) ||
+                    Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId &&
+                        ((x.TokenType == SearchTokenType.PhoneSuffix && EF.Functions.Like(x.Token, prefix)) ||
+                         (x.TokenType == SearchTokenType.RecordNumber && x.Token == digits))));
+            }
+            else
+            {
+                dbQuery = dbQuery.Where(p =>
+                    Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == digits || x.Token == norm)) ||
+                    Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId && x.TokenType == SearchTokenType.RecordNumber && x.Token == digits));
+            }
+        }
+        else
+        {
+            var prefix = $"{token.NormalizedToken}%";
+            var norm = token.NormalizedToken;
+            dbQuery = dbQuery.Where(p =>
+                Context.PrescriptionSearchTokens.Any(x => x.PrescriptionId == p.Id && (x.Token == norm || EF.Functions.Like(x.Token, prefix))) ||
+                Context.PatientSearchTokens.Any(x => x.PatientId == p.PatientId &&
+                    ((x.TokenType == SearchTokenType.NameWord && EF.Functions.Like(x.Token, prefix)) ||
+                     (x.TokenType == SearchTokenType.RecordNumber && x.Token == norm))));
+        }
+    }
+
+    private async Task<List<int>?> GetCandidatePrescriptionIdsForTokenAsync(
+        SearchNormalizer.ParsedQueryToken token,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var rxTokens = Context.PrescriptionSearchTokens.AsNoTracking();
+
+        if (token.IsRxNumberPrefix && token.RxNumberWithoutPrefix != null)
+        {
+            var fullNorm = token.NormalizedToken;
+            var withoutPrefix = token.RxNumberWithoutPrefix;
+            var candidates = await rxTokens
+                .Where(x => x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
+                            (x.Token == fullNorm || x.Token == withoutPrefix))
+                .Select(x => x.PrescriptionId)
+                .Distinct()
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            return candidates.Count > limit ? null : candidates;
+        }
+
+        if (token.IsAmendment)
+        {
+            var norm = token.NormalizedToken;
+            var withHyphen = norm.StartsWith('-') ? norm : $"-{norm}";
+            var withoutHyphen = norm.StartsWith('-') ? norm[1..] : norm;
+            var candidates = await rxTokens
+                .Where(x => x.TokenType == PrescriptionSearchTokenType.PrescriptionNumberPart &&
+                            (x.Token == withHyphen || x.Token == withoutHyphen))
+                .Select(x => x.PrescriptionId)
+                .Distinct()
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            return candidates.Count > limit ? null : candidates;
+        }
+
+        if (token.IsRecordNumberPrefix && token.RecordNumberDigits != null)
+        {
+            var recDigits = token.RecordNumberDigits;
+            var recNorm = token.NormalizedToken;
+
+            var rxCandidates = await rxTokens
+                .Where(x => x.Token == recDigits || x.Token == recNorm)
+                .Select(x => x.PrescriptionId)
+                .Distinct()
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            if (rxCandidates.Count > limit) return null;
+
+            var patientIds = await Context.PatientSearchTokens.AsNoTracking()
+                .Where(x => x.TokenType == SearchTokenType.RecordNumber && (x.Token == recDigits || x.Token == recNorm))
+                .Select(x => x.PatientId)
+                .Distinct()
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            if (patientIds.Count > 0)
+            {
+                var patientRxIds = await Context.Prescriptions.AsNoTracking()
+                    .Where(p => patientIds.Contains(p.PatientId))
+                    .Select(p => p.Id)
+                    .Take(limit + 1)
+                    .ToListAsync(cancellationToken);
+
+                rxCandidates.AddRange(patientRxIds);
+            }
+
+            var distinct = rxCandidates.Distinct().Take(limit + 1).ToList();
+            return distinct.Count > limit ? null : distinct;
+        }
+
+        if (token.IsDigitsOnly)
+        {
+            var digits = token.StrippedDigits;
+            var norm = token.NormalizedToken;
+
+            var rxCandidates = await rxTokens
+                .Where(x => x.Token == digits || x.Token == norm)
+                .Select(x => x.PrescriptionId)
+                .Distinct()
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            if (rxCandidates.Count > limit) return null;
+
+            List<int> patientIds;
+            if (digits.Length >= 3)
+            {
+                var prefix = $"{digits}%";
+                patientIds = await Context.PatientSearchTokens.AsNoTracking()
+                    .Where(x => (x.TokenType == SearchTokenType.PhoneSuffix && EF.Functions.Like(x.Token, prefix)) ||
+                                (x.TokenType == SearchTokenType.RecordNumber && x.Token == digits))
+                    .Select(x => x.PatientId)
+                    .Distinct()
+                    .Take(limit + 1)
+                    .ToListAsync(cancellationToken);
+            }
+            else
+            {
+                patientIds = await Context.PatientSearchTokens.AsNoTracking()
+                    .Where(x => x.TokenType == SearchTokenType.RecordNumber && x.Token == digits)
+                    .Select(x => x.PatientId)
+                    .Distinct()
+                    .Take(limit + 1)
+                    .ToListAsync(cancellationToken);
+            }
+
+            if (patientIds.Count > 0)
+            {
+                var patientRxIds = await Context.Prescriptions.AsNoTracking()
+                    .Where(p => patientIds.Contains(p.PatientId))
+                    .Select(p => p.Id)
+                    .Take(limit + 1)
+                    .ToListAsync(cancellationToken);
+
+                rxCandidates.AddRange(patientRxIds);
+            }
+
+            var distinct = rxCandidates.Distinct().Take(limit + 1).ToList();
+            return distinct.Count > limit ? null : distinct;
+        }
+
+        // Standard text word
+        var wordNorm = token.NormalizedToken;
+        var wordPrefix = $"{wordNorm}%";
+
+        var wordRxCandidates = await rxTokens
+            .Where(x => x.Token == wordNorm || EF.Functions.Like(x.Token, wordPrefix))
+            .Select(x => x.PrescriptionId)
+            .Distinct()
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+
+        if (wordRxCandidates.Count > limit) return null;
+
+        var patientNameIds = await Context.PatientSearchTokens.AsNoTracking()
+            .Where(x => (x.TokenType == SearchTokenType.NameWord && EF.Functions.Like(x.Token, wordPrefix)) ||
+                        (x.TokenType == SearchTokenType.RecordNumber && x.Token == wordNorm))
+            .Select(x => x.PatientId)
+            .Distinct()
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+
+        if (patientNameIds.Count > 0)
+        {
+            var patientRxIds = await Context.Prescriptions.AsNoTracking()
+                .Where(p => patientNameIds.Contains(p.PatientId))
+                .Select(p => p.Id)
+                .Take(limit + 1)
+                .ToListAsync(cancellationToken);
+
+            wordRxCandidates.AddRange(patientRxIds);
+        }
+
+        var distinctWords = wordRxCandidates.Distinct().Take(limit + 1).ToList();
+        return distinctWords.Count > limit ? null : distinctWords;
     }
 }
 

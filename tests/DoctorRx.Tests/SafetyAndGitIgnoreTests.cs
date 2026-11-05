@@ -37,9 +37,9 @@ public class SafetyAndGitIgnoreTests
         Assert.Contains("[Bb]in/", content);
         Assert.Contains("[Oo]bj/", content);
         Assert.Contains(".vs/", content);
-        Assert.Contains("*.gif", content);
-        Assert.Contains("wallpaper", content);
         Assert.Contains("Professor_AI_JARVIS_Smooth_Infinite_Loop.gif", content);
+        Assert.Contains("wallpaper.jpg", content);
+        Assert.DoesNotContain("*.gif", content);
     }
 
     [Fact]
