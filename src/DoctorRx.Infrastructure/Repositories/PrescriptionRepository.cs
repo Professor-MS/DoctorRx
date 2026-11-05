@@ -158,21 +158,10 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
             ))
             .ToListAsync(cancellationToken);
 
-        int totalCount;
-        bool isCapped = false;
-
-        if (pageNumber == 1 && items.Count < pageSize)
-        {
-            totalCount = items.Count;
-            isCapped = false;
-        }
-        else
-        {
-            int maxCap = !string.IsNullOrWhiteSpace(criteria.SearchText) ? 2_000 : 10_000;
-            var totalCountRaw = await dbQuery.Take(maxCap + 1).CountAsync(cancellationToken);
-            isCapped = totalCountRaw > maxCap;
-            totalCount = isCapped ? maxCap : totalCountRaw;
-        }
+        int maxCap = !string.IsNullOrWhiteSpace(criteria.SearchText) ? 2_000 : 10_000;
+        var totalCountRaw = await dbQuery.Take(maxCap + 1).CountAsync(cancellationToken);
+        bool isCapped = totalCountRaw > maxCap;
+        int totalCount = isCapped ? maxCap : totalCountRaw;
 
         return new PrescriptionHistoryPagedResult(items, totalCount, isCapped, pageNumber, pageSize);
     }
