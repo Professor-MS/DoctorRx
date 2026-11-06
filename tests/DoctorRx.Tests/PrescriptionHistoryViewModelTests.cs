@@ -340,6 +340,79 @@ public class PrescriptionHistoryViewModelTests
         Assert.Equal("20261009-0002", p5[0].RxNumberWithoutPrefix);
     }
 
+    [Fact]
+    public async Task LoadMore_WorksPast2000Rows_WhenCountIsCapped_AndDisplaysAccurateSummaryText()
+    {
+        // Arrange: Service returns capped result (2,000 items on page 1, 50 on page 2, 15 on page 3)
+        var pagedItemsPage1 = new List<PrescriptionHistoryItemDto>();
+        for (int i = 1; i <= 2000; i++)
+        {
+            pagedItemsPage1.Add(new(i, $"RX-20261013-{i:D6}", 0, DateOnly.FromDateTime(DateTime.Today), $"Patient {i}", $"P-{i:D5}", 1, PrescriptionStatus.Finalized, null, DateTime.UtcNow));
+        }
+
+        var pagedItemsPage2 = new List<PrescriptionHistoryItemDto>();
+        for (int i = 2001; i <= 2050; i++)
+        {
+            pagedItemsPage2.Add(new(i, $"RX-20261013-{i:D6}", 0, DateOnly.FromDateTime(DateTime.Today), $"Patient {i}", $"P-{i:D5}", 1, PrescriptionStatus.Finalized, null, DateTime.UtcNow));
+        }
+
+        var pagedItemsPage3 = new List<PrescriptionHistoryItemDto>();
+        for (int i = 2051; i <= 2065; i++)
+        {
+            pagedItemsPage3.Add(new(i, $"RX-20261013-{i:D6}", 0, DateOnly.FromDateTime(DateTime.Today), $"Patient {i}", $"P-{i:D5}", 1, PrescriptionStatus.Finalized, null, DateTime.UtcNow));
+        }
+
+        _prescriptionService.CustomSearchHandler = criteria =>
+        {
+            if (criteria.PageNumber == 1)
+            {
+                return new PrescriptionHistoryPagedResult(pagedItemsPage1, 2000, true, 1, 2000);
+            }
+            if (criteria.PageNumber == 2)
+            {
+                return new PrescriptionHistoryPagedResult(pagedItemsPage2, 2000, true, 2, 50);
+            }
+            if (criteria.PageNumber == 3)
+            {
+                return new PrescriptionHistoryPagedResult(pagedItemsPage3, 2000, true, 3, 50);
+            }
+            return new PrescriptionHistoryPagedResult(new List<PrescriptionHistoryItemDto>(), 2000, false, criteria.PageNumber, criteria.PageSize);
+        };
+
+        var vm = new PrescriptionHistoryViewModel(_prescriptionService, _navigationService, _dialogService, _sessionService, _printLauncher);
+        vm.PageSize = 50;
+
+        // Act 1: Initial load
+        await vm.LoadPrescriptionsAsync(resetPage: true);
+
+        // Assert 1: Exactly 2,000 loaded, capped total displayed as 2,000+, LoadMore is ENABLED
+        Assert.Equal(2000, vm.Prescriptions.Count);
+        Assert.Equal(2000, vm.TotalCount);
+        Assert.True(vm.IsCountCapped);
+        Assert.True(vm.HasMorePrescriptions);
+        Assert.True(vm.CanLoadMore);
+        Assert.Equal("Showing 2,000 of 2,000+ prescriptions", vm.PageSummaryText);
+
+        // Act 2: Execute LoadMore past 2,000
+        await vm.LoadMorePrescriptionsAsync();
+
+        // Assert 2: 2,050 loaded (> 2,000 cap), summary text shows "Showing 2,050 of 2,050+ prescriptions" (never "2,050 of 2,000+"), LoadMore remains ENABLED
+        Assert.Equal(2050, vm.Prescriptions.Count);
+        Assert.True(vm.HasMorePrescriptions);
+        Assert.True(vm.CanLoadMore);
+        Assert.Equal("Showing 2,050 of 2,050+ prescriptions", vm.PageSummaryText);
+
+        // Act 3: Load page 3 (returns 15 items, less than PageSize 50, reaching end of result set)
+        await vm.LoadMorePrescriptionsAsync();
+
+        // Assert 3: End reached! Exactly 2,065 prescriptions, capped flag cleared, summary is exact, LoadMore disabled
+        Assert.Equal(2065, vm.Prescriptions.Count);
+        Assert.False(vm.IsCountCapped);
+        Assert.False(vm.HasMorePrescriptions);
+        Assert.False(vm.CanLoadMore);
+        Assert.Equal("Showing 2,065 of 2,065 prescriptions", vm.PageSummaryText);
+    }
+
     private class StubPrescriptionService : IPrescriptionService
     {
         public PrescriptionSearchCriteria? LastCriteria { get; private set; }
@@ -347,6 +420,7 @@ public class PrescriptionHistoryViewModelTests
         public bool ThrowOnSearch { get; set; } = false;
         public bool ThrowCancellationOnSearch { get; set; } = false;
         public bool ReturnEmptyResults { get; set; } = false;
+        public Func<PrescriptionSearchCriteria, PrescriptionHistoryPagedResult>? CustomSearchHandler { get; set; }
 
         public Task<PrescriptionDetailDto?> GetPrescriptionByIdAsync(int id, CancellationToken cancellationToken = default)
         {
@@ -374,6 +448,11 @@ public class PrescriptionHistoryViewModelTests
                 throw new InvalidOperationException("Simulated service failure");
 
             LastCriteria = criteria;
+
+            if (CustomSearchHandler != null)
+            {
+                return Task.FromResult(CustomSearchHandler(criteria));
+            }
 
             if (ReturnEmptyResults)
             {

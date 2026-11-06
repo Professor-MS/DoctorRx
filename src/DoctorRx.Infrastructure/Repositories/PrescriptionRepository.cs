@@ -15,6 +15,8 @@ namespace DoctorRx.Infrastructure.Repositories;
 
 public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRepository
 {
+    public int SelectiveThreshold { get; set; } = 5000;
+
     public PrescriptionRepository(DoctorRxDbContext context) : base(context)
     {
     }
@@ -258,12 +260,12 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
 
                     if (hasTokensInDb)
                     {
-                        const int SelectiveThreshold = 2000;
+                        int selectiveThreshold = SelectiveThreshold;
                         bool foundZeroMatch = false;
 
                         foreach (var token in parsedTokens)
                         {
-                            var candidates = await GetCandidatePrescriptionIdsForTokenAsync(token, SelectiveThreshold, cancellationToken);
+                            var candidates = await GetCandidatePrescriptionIdsForTokenAsync(token, selectiveThreshold, cancellationToken);
                             if (candidates != null)
                             {
                                 if (candidates.Count == 0)
@@ -301,7 +303,16 @@ public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRep
                         if (candidateIds != null)
                         {
                             var idList = candidateIds.ToList();
-                            dbQuery = dbQuery.Where(p => idList.Contains(p.Id));
+                            if (idList.Count <= 200)
+                            {
+                                dbQuery = dbQuery.Where(p => idList.Contains(p.Id));
+                            }
+                            else
+                            {
+                                var jsonStr = System.Text.Json.JsonSerializer.Serialize(idList);
+                                var idSubquery = Context.Database.SqlQueryRaw<int>("SELECT CAST(value AS INTEGER) AS Value FROM json_each({0})", jsonStr);
+                                dbQuery = dbQuery.Where(p => idSubquery.Contains(p.Id));
+                            }
                         }
                     }
                     else

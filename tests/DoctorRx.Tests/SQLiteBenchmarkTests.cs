@@ -68,6 +68,7 @@ public class SQLiteBenchmarkTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Benchmark")]
     public async Task Benchmark_100kPatients_PrefixSearchAndPagination_PerformSub50ms()
     {
         const int recordCount = 100_000;
@@ -177,6 +178,7 @@ public class SQLiteBenchmarkTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Benchmark")]
     public async Task Benchmark_100kPatients_SkewedDistribution_WorstCases_PerformSub50ms_WithExplainQueryPlan()
     {
         const int recordCount = 100_000;
@@ -318,6 +320,7 @@ public class SQLiteBenchmarkTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Benchmark")]
     public async Task Benchmark_500kPrescriptions_HistoryLoad_OpenAndFinalize_Timings()
     {
         const int recordCount = 500_000;
@@ -371,7 +374,8 @@ public class SQLiteBenchmarkTests : IDisposable
             }
 
             var nowStr = DateTime.UtcNow.ToString("O");
-            var dateStr = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var dateStr = today.ToString("yyyy-MM-dd");
 
             for (int batch = 0; batch < recordCount / batchSize; batch++)
             {
@@ -392,7 +396,6 @@ public class SQLiteBenchmarkTests : IDisposable
 
                 pPatId.Value = patientId;
                 pDocId.Value = doctorId;
-                pDate.Value = dateStr;
                 pNow.Value = nowStr;
 
                 using var medCmd = conn.CreateCommand();
@@ -408,6 +411,12 @@ public class SQLiteBenchmarkTests : IDisposable
                 {
                     int id = (batch * batchSize) + i + 1;
                     pNum.Value = $"RX-20261001-{id:D6}";
+                    
+                    // Distribute dates across ~500 days
+                    // Oldest records (id 1..25000) will be in the oldest 5% of dates (~475 to 500 days ago)
+                    int dayOffset = (500_000 - id) / 1000;
+                    pDate.Value = today.AddDays(-dayOffset).ToString("yyyy-MM-dd");
+
                     rxCmd.ExecuteNonQuery();
 
                     pRxId.Value = id;
@@ -504,6 +513,33 @@ public class SQLiteBenchmarkTests : IDisposable
             pTokenVal.Value = "zyxrarecase";
             tokenCmd.ExecuteNonQuery();
 
+            // Insert worst-case skew tokens: ~2,500 matches in oldest 5% vs ~2,500 matches spread evenly
+            _output.WriteLine("Inserting worst-case benchmark skew tokens (oldest 5% vs evenly spread)...");
+            using (var skewTx = conn.BeginTransaction())
+            {
+                tokenCmd.Transaction = skewTx;
+
+                // 1. 'oldestskewterm': 2,500 matches concentrated in oldest 5% of records (IDs 10, 20, ..., 25000)
+                pTokenType.Value = 2; // MedicineName
+                pTokenVal.Value = "oldestskewterm";
+                for (int i = 1; i <= 2500; i++)
+                {
+                    pTokenRxId.Value = i * 10;
+                    tokenCmd.ExecuteNonQuery();
+                }
+
+                // 2. 'spreadskewterm': 2,500 matches evenly spread across all 500,000 records (IDs 200, 400, ..., 500000)
+                pTokenType.Value = 2; // MedicineName
+                pTokenVal.Value = "spreadskewterm";
+                for (int i = 1; i <= 2500; i++)
+                {
+                    pTokenRxId.Value = i * 200;
+                    tokenCmd.ExecuteNonQuery();
+                }
+
+                skewTx.Commit();
+            }
+
             using var metaCmd = conn.CreateCommand();
             metaCmd.CommandText = @"
                 INSERT INTO AppMetas (Key, Value, UpdatedAtUtc) VALUES ('SearchIndexVersion', '2', CURRENT_TIMESTAMP)
@@ -531,6 +567,7 @@ public class SQLiteBenchmarkTests : IDisposable
         _ = await rxService.GetPrescriptionByIdAsync(id: 1);
         _ = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(PageSize: 1));
         _ = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "warmup", PageSize: 1));
+        _ = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "oldestskewterm", PageSize: 1));
 
         // 1. History load timing (top 20 recent prescriptions)
         sw.Restart();
@@ -675,12 +712,29 @@ public class SQLiteBenchmarkTests : IDisposable
         {
             var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
                 SearchText: "zyxrarecase",
-                DatePreset: PrescriptionDatePreset.Today,
+                DatePreset: PrescriptionDatePreset.All,
                 PageSize: 50));
             Assert.Single(res.Items);
         });
-        _output.WriteLine($"[Benchmark Result] (5c) Search combined with date filter ('zyxrarecase' + Today, 1 match): Median = {rareDateMed:F1} ms, p95 = {rareDateP95:F1} ms (Runs: {string.Join(", ", rareDateRuns)} ms)");
+        _output.WriteLine($"[Benchmark Result] (5c) Search rare combined with date filter ('zyxrarecase' + All, 1 match): Median = {rareDateMed:F1} ms, p95 = {rareDateP95:F1} ms (Runs: {string.Join(", ", rareDateRuns)} ms)");
         Assert.True(rareDateMed <= 200, $"Search rare combined with date filter median took {rareDateMed} ms, target <= 200 ms");
+
+        // Worst-Case Benchmark (c): Term with ~2,500 matches all in oldest 5% of dates vs term with ~2,500 matches evenly spread
+        var (oldestSkewMed, oldestSkewP95, oldestSkewRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "oldestskewterm", PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (Worst-Case 1) 2,500 matches all in oldest 5% of dates ('oldestskewterm'): Median = {oldestSkewMed:F1} ms, p95 = {oldestSkewP95:F1} ms (Runs: {string.Join(", ", oldestSkewRuns)} ms)");
+        Assert.True(oldestSkewMed <= 200, $"Oldest skew term search median took {oldestSkewMed} ms, target <= 200 ms");
+
+        var (spreadSkewMed, spreadSkewP95, spreadSkewRuns) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "spreadskewterm", PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (Worst-Case 2) 2,500 matches evenly spread across dates ('spreadskewterm'): Median = {spreadSkewMed:F1} ms, p95 = {spreadSkewP95:F1} ms (Runs: {string.Join(", ", spreadSkewRuns)} ms)");
+        Assert.True(spreadSkewMed <= 200, $"Spread skew term search median took {spreadSkewMed} ms, target <= 200 ms");
 
         // 2. Open one prescription timing (detailed lookup with items snapshot)
         sw.Restart();

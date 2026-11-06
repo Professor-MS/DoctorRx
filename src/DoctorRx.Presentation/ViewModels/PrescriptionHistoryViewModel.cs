@@ -28,6 +28,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
     private CancellationTokenSource? _activeLoadCts;
     private int _searchSequence;
     private bool _isLoading;
+    private bool _hasReachedEnd;
     private int _totalCount;
     private bool _isCountCapped;
     private PrescriptionHistoryItemDto? _selectedPrescription;
@@ -314,7 +315,16 @@ public class PrescriptionHistoryViewModel : ViewModelBase
 
     public bool HasNextPage => HasMorePrescriptions;
 
-    public bool HasMorePrescriptions => Prescriptions.Count < TotalCount;
+    public bool HasMorePrescriptions
+    {
+        get
+        {
+            if (TotalCount == 0) return false;
+            if (_hasReachedEnd) return false;
+            if (IsCountCapped) return true;
+            return Prescriptions.Count < TotalCount;
+        }
+    }
 
     public bool CanLoadMore => HasMorePrescriptions && !IsLoading && !IsLoadingMore;
 
@@ -329,8 +339,13 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         get
         {
             if (TotalCount == 0) return "No prescriptions found";
-            string totalStr = IsCountCapped ? $"{TotalCount:N0}+" : $"{TotalCount:N0}";
-            return $"Showing {Prescriptions.Count:N0} of {totalStr} prescriptions";
+            if (IsCountCapped && !_hasReachedEnd)
+            {
+                var displayCap = Math.Max(TotalCount, Prescriptions.Count);
+                return $"Showing {Prescriptions.Count:N0} of {displayCap:N0}+ prescriptions";
+            }
+            var total = Math.Max(TotalCount, Prescriptions.Count);
+            return $"Showing {Prescriptions.Count:N0} of {total:N0} prescriptions";
         }
     }
 
@@ -427,6 +442,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         if (resetPage)
         {
             PageNumber = 1;
+            _hasReachedEnd = false;
         }
 
         var sequence = Interlocked.Increment(ref _searchSequence);
@@ -469,6 +485,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
 
             TotalCount = result.TotalCount;
             IsCountCapped = result.IsCountCapped;
+            _hasReachedEnd = !result.IsCountCapped && Prescriptions.Count >= result.TotalCount;
 
             if (_filterSession.SelectedPrescriptionId.HasValue)
             {
@@ -533,6 +550,23 @@ public class PrescriptionHistoryViewModel : ViewModelBase
             foreach (var item in result.Items)
             {
                 Prescriptions.Add(item);
+            }
+
+            if (result.IsCountCapped)
+            {
+                if (result.Items.Count < criteria.PageSize)
+                {
+                    _hasReachedEnd = true;
+                    IsCountCapped = false;
+                    TotalCount = Prescriptions.Count;
+                }
+            }
+            else
+            {
+                if (Prescriptions.Count >= result.TotalCount || result.Items.Count == 0)
+                {
+                    _hasReachedEnd = true;
+                }
             }
 
             OnPropertyChanged(nameof(HasPreviousPage));
