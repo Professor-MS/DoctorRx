@@ -236,7 +236,16 @@ Immutability and transition state integrity are enforced at the SQLite engine le
 6. **Digit-Only & Format Search Support**:
    - Real prescription number formats are supported: full format (`RX-20261009-000012`), partial prefix (`P-000012`), raw sequence number (`12`), padded sequence (`0012`), and date part (`20261009`).
 
-7. **Placeholder UI Text**:
+7. **Token Search Query Strategy & Known Scale Limit**:
+   - Query routing: When text search is performed, tokens are parsed and evaluated against `PrescriptionSearchTokens` using `SelectiveThreshold` (10,000).
+   - Candidate sets $\le 200$ IDs use parameterized SQL `IN (...)` lists.
+   - Candidate sets from 201 up to 10,000 IDs use SQLite's native `json_each({0})` virtual table subquery with IDs passed as a single JSON parameter, avoiding query compilation limits and running in $\sim 5-15\text{ ms}$.
+   - Non-selective tokens ($> 10,000$ matches) fall back to an `EXISTS (SELECT 1 FROM PrescriptionSearchTokens ...)` subquery.
+   - **Known Scale Limit**: Searches whose matching set exceeds `SelectiveThreshold` ($> 10,000$) and sits entirely in the oldest records can take $2-3\text{ seconds}$ on a 500k prescription database because SQLite scans backwards along the `(PrescriptionDate, Id)` index evaluating the `EXISTS` subquery across hundreds of thousands of non-matching recent rows before reaching the matching window.
+   - **Clinic Context**: Realistic solo/outpatient clinic volume is $\sim 20-50$ prescriptions per day ($\sim 7,000-18,000$ per year). Reaching 500,000 prescriptions represents 30–50+ years of high-volume practice.
+   - **Future Fix**: When database sizes approach hundreds of thousands of records, adding `PrescriptionDate` into `PrescriptionSearchTokens` and indexing `(Token, PrescriptionDate DESC, PrescriptionId DESC)` will allow SQLite to navigate directly to the newest matching tokens without scanning non-matching parent rows.
+
+8. **Placeholder UI Text**:
    - The PDF export button in prescription detail displays the exact tooltip: `"PDF export arrives with the printing update"`.
 
 

@@ -789,5 +789,94 @@ public class DatabaseMigrationTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public async Task SafetyCleanupMrcpInstruction_Migration_ClearsExactFastingInstruction_LeavesDoctorTypedContentUntouched()
+    {
+        var factory = CreateFactory(_appPaths.DatabasePath);
+
+        // 1. Migrate up to the migration immediately prior to SafetyCleanupMrcpInstruction
+        await using (var ctx = factory.CreateDbContext())
+        {
+            var migrator = ctx.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261014100000_SafetyCleanupAndInvestigationAntiTamper");
+        }
+
+        // 2. Insert records: exact '6 hours fasting required' vs doctor-typed containing extra text
+        const string exactFasting = "6 hours fasting required";
+        const string doctorFastingInv = "6 hours fasting required - bring previous ultrasound reports";
+        const string doctorFastingMed = "Doctor note: 6 hours fasting required before morning dose";
+
+        await using (var conn = new SqliteConnection($"Data Source={_appPaths.DatabasePath}"))
+        {
+            await conn.OpenAsync();
+
+            await using var cmdMed = conn.CreateCommand();
+            cmdMed.CommandText = @"
+                INSERT INTO Medicines (Name, Form, Strength, NormalizedName, IsActive, UsageCount, Description, CreatedAtUtc)
+                VALUES ('MRCP Med Exact', 'Tablet', '10 mg', 'mrcp med exact', 1, 0, $exactDesc, CURRENT_TIMESTAMP);
+                INSERT INTO Medicines (Name, Form, Strength, NormalizedName, IsActive, UsageCount, Description, CreatedAtUtc)
+                VALUES ('MRCP Med Doctor', 'Tablet', '10 mg', 'mrcp med doctor', 1, 0, $docDesc, CURRENT_TIMESTAMP);
+            ";
+            cmdMed.Parameters.AddWithValue("$exactDesc", exactFasting);
+            cmdMed.Parameters.AddWithValue("$docDesc", doctorFastingMed);
+            await cmdMed.ExecuteNonQueryAsync();
+
+            await using var cmdInv = conn.CreateCommand();
+            cmdInv.CommandText = @"
+                INSERT INTO InvestigationCatalogItems (Name, NormalizedName, Category, IsActive, IsCustom, DefaultInstructions, CreatedAtUtc)
+                VALUES ('MRCP Auto', 'mrcp auto', 'Radiology', 1, 0, $exactInst, CURRENT_TIMESTAMP);
+                INSERT INTO InvestigationCatalogItems (Name, NormalizedName, Category, IsActive, IsCustom, DefaultInstructions, CreatedAtUtc)
+                VALUES ('MRCP Doctor', 'mrcp doctor', 'Radiology', 1, 0, $docInst, CURRENT_TIMESTAMP);
+            ";
+            cmdInv.Parameters.AddWithValue("$exactInst", exactFasting);
+            cmdInv.Parameters.AddWithValue("$docInst", doctorFastingInv);
+            await cmdInv.ExecuteNonQueryAsync();
+        }
+
+        // 3. Now run the DatabaseMigrator to apply the latest migration (SafetyCleanupMrcpInstruction)
+        var appMigrator = new DatabaseMigrator(factory, _appPaths, NullLogger<DatabaseMigrator>.Instance);
+        await appMigrator.MigrateDatabaseAsync();
+
+        // 4. Verify results:
+        // - Exact '6 hours fasting required' MUST BE NULL
+        // - Doctor-typed MUST BE PRESERVED
+        await using (var conn = new SqliteConnection($"Data Source={_appPaths.DatabasePath}"))
+        {
+            await conn.OpenAsync();
+
+            await using var verifyMed = conn.CreateCommand();
+            verifyMed.CommandText = "SELECT Name, Description FROM Medicines WHERE Name IN ('MRCP Med Exact', 'MRCP Med Doctor') ORDER BY Name;";
+            await using (var reader = await verifyMed.ExecuteReaderAsync())
+            {
+                // MRCP Med Doctor
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("MRCP Med Doctor", reader.GetString(0));
+                Assert.False(reader.IsDBNull(1));
+                Assert.Equal(doctorFastingMed, reader.GetString(1));
+
+                // MRCP Med Exact
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("MRCP Med Exact", reader.GetString(0));
+                Assert.True(reader.IsDBNull(1), "Exact auto-generated fasting medicine description must be cleared to NULL");
+            }
+
+            await using var verifyInv = conn.CreateCommand();
+            verifyInv.CommandText = "SELECT Name, DefaultInstructions FROM InvestigationCatalogItems WHERE Name IN ('MRCP Auto', 'MRCP Doctor') ORDER BY Name;";
+            await using (var reader = await verifyInv.ExecuteReaderAsync())
+            {
+                // MRCP Auto
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("MRCP Auto", reader.GetString(0));
+                Assert.True(reader.IsDBNull(1), "Exact auto-generated investigation instruction must be cleared to NULL");
+
+                // MRCP Doctor
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("MRCP Doctor", reader.GetString(0));
+                Assert.False(reader.IsDBNull(1));
+                Assert.Equal(doctorFastingInv, reader.GetString(1));
+            }
+        }
+    }
 }
 

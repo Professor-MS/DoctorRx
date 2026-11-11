@@ -328,6 +328,7 @@ public class SQLiteBenchmarkTests : IDisposable
 
         int doctorId;
         int patientId;
+        int patient2Id = 0;
         await using (var seedCtx = await _factory.CreateDbContextAsync())
         {
             var doc = new Doctor
@@ -347,11 +348,21 @@ public class SQLiteBenchmarkTests : IDisposable
                 DateOfBirth = new DateOnly(1985, 1, 1),
                 Gender = Gender.Male
             };
+            var pat2 = new Patient
+            {
+                RecordNumber = "P-000002",
+                Name = "Fifty Rx Patient",
+                NormalizedName = "fifty rx patient",
+                DateOfBirth = new DateOnly(1980, 5, 5),
+                Gender = Gender.Female
+            };
             seedCtx.Doctors.Add(doc);
             seedCtx.Patients.Add(pat);
+            seedCtx.Patients.Add(pat2);
             await seedCtx.SaveChangesAsync();
             doctorId = doc.Id;
             patientId = pat.Id;
+            patient2Id = pat2.Id;
         }
 
         _output.WriteLine($"Ingesting {recordCount:N0} prescriptions + items in batches of {batchSize:N0}...");
@@ -416,6 +427,7 @@ public class SQLiteBenchmarkTests : IDisposable
                     // Oldest records (id 1..25000) will be in the oldest 5% of dates (~475 to 500 days ago)
                     int dayOffset = (500_000 - id) / 1000;
                     pDate.Value = today.AddDays(-dayOffset).ToString("yyyy-MM-dd");
+                    pPatId.Value = (id >= 490001 && id <= 490050) ? patient2Id : patientId;
 
                     rxCmd.ExecuteNonQuery();
 
@@ -720,6 +732,19 @@ public class SQLiteBenchmarkTests : IDisposable
         });
         _output.WriteLine($"[Benchmark Result] (5b) Search combined with patient filter ('amoxicillin' + PatientId): TotalCount = {count5b}, Median = {patientFilterMed:F1} ms, p95 = {patientFilterP95:F1} ms (Runs: {string.Join(", ", patientFilterRuns)} ms)");
         Assert.True(patientFilterMed <= 200, $"Search combined with patient filter median took {patientFilterMed} ms, target <= 200 ms");
+
+        int count5d = 0;
+        var (patient50Med, patient50P95, patient50Runs) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
+                SearchText: "amoxicillin",
+                PatientId: patient2Id,
+                PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+            count5d = res.TotalCount;
+        });
+        _output.WriteLine($"[Benchmark Result] (5d) Search combined with patient filter (~50 prescriptions among 500k): TotalCount = {count5d}, Median = {patient50Med:F1} ms, p95 = {patient50P95:F1} ms (Runs: {string.Join(", ", patient50Runs)} ms)");
+        Assert.True(patient50Med <= 200, $"Search combined with patient filter (50 rx) median took {patient50Med} ms, target <= 200 ms");
 
         var (rareDateMed, rareDateP95, rareDateRuns) = await MeasureMultiRunAsync(async () =>
         {
