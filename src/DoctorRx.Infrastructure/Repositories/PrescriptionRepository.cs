@@ -15,7 +15,7 @@ namespace DoctorRx.Infrastructure.Repositories;
 
 public class PrescriptionRepository : Repository<Prescription>, IPrescriptionRepository
 {
-    public int SelectiveThreshold { get; set; } = 5000;
+    public int SelectiveThreshold { get; set; } = 10_000;
 
     public PrescriptionRepository(DoctorRxDbContext context) : base(context)
     {

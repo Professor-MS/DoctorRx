@@ -157,6 +157,22 @@ public class SearchStrategyParityTests : IDisposable
             pTokVal.Value = medName.ToLowerInvariant();
             tokenCmd.ExecuteNonQuery();
         }
+
+        // Seed 250 records sharing token 'largejsonset' to explicitly exercise the >200 json_each branch
+        using var jsonSeedCmd = conn.CreateCommand();
+        jsonSeedCmd.CommandText = @"
+            INSERT INTO Prescriptions (Id, PrescriptionNumber, PatientId, DoctorId, PrescriptionDate, Doctor_Name, Doctor_Qualification, Doctor_RegistrationNumber, Doctor_Specialization, Doctor_ClinicName, Patient_Name, Patient_Gender, Patient_AgeText, Status, FinalizedAtUtc, AmendmentNumber, Version, CreatedAtUtc, IsSealed)
+            VALUES ($id, $num, 1, 1, '2026-10-01', 'Dr. Parity', 'MBBS', 'REG-1234', 'GP', 'Clinic', 'Parity Patient', 1, '30 yrs', 1, '2026-10-01T00:00:00Z', 0, 1, '2026-10-01T00:00:00Z', 1);
+            INSERT INTO PrescriptionSearchTokens (PrescriptionId, TokenType, Token) VALUES ($id, 2, 'largejsonset');";
+        var pJsonId = jsonSeedCmd.Parameters.Add("$id", SqliteType.Integer);
+        var pJsonNum = jsonSeedCmd.Parameters.Add("$num", SqliteType.Text);
+
+        for (int i = 101; i <= 350; i++)
+        {
+            pJsonId.Value = i;
+            pJsonNum.Value = $"RX-20261014-{i:D4}";
+            jsonSeedCmd.ExecuteNonQuery();
+        }
     }
 
     public void Dispose()
@@ -262,5 +278,14 @@ public class SearchStrategyParityTests : IDisposable
             FromDate: today.AddDays(-25),
             ToDate: today,
             PageSize: 50));
+    }
+
+    [Fact]
+    public async Task Parity_Over200Matches_JsonEachSubqueryBranch()
+    {
+        // 'largejsonset' has 250 matches:
+        // repoSelective (SelectiveThreshold = 5000) exercises the >200 json_each subquery branch
+        // repoCommon (SelectiveThreshold = 0) exercises the non-selective EXISTS scan branch
+        await AssertStrategyParityAsync(new PrescriptionSearchCriteria(SearchText: "largejsonset", PageSize: 50));
     }
 }

@@ -230,6 +230,7 @@ WHERE DefaultInstructions IN (
     'Evaluate menisci & cruciate ligaments',
     'Rotator cuff and labrum evaluation',
     'Non-contrast MRI',
+    '6 hours fasting required',
     'Best done post-menstrual week',
     'Hip & spine T-score assessment',
     'Routine venipuncture',

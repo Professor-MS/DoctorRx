@@ -537,6 +537,15 @@ public class SQLiteBenchmarkTests : IDisposable
                     tokenCmd.ExecuteNonQuery();
                 }
 
+                // 3. 'oldestskew5500': 5,500 matches concentrated in oldest 5% of records (IDs 4, 8, ..., 22000)
+                pTokenType.Value = 2; // MedicineName
+                pTokenVal.Value = "oldestskew5500";
+                for (int i = 1; i <= 5500; i++)
+                {
+                    pTokenRxId.Value = i * 4;
+                    tokenCmd.ExecuteNonQuery();
+                }
+
                 skewTx.Commit();
             }
 
@@ -686,6 +695,7 @@ public class SQLiteBenchmarkTests : IDisposable
         Assert.True(twoWordCommonMed <= 200, $"Two-word AND search common median took {twoWordCommonMed} ms, target <= 200 ms");
 
         // Case 5: Search combined with date or patient filter -> Target <= 200 ms
+        int count5a = 0;
         var (dateFilterMed, dateFilterP95, dateFilterRuns) = await MeasureMultiRunAsync(async () =>
         {
             var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
@@ -693,10 +703,12 @@ public class SQLiteBenchmarkTests : IDisposable
                 DatePreset: PrescriptionDatePreset.Today,
                 PageSize: 50));
             Assert.Equal(50, res.Items.Count);
+            count5a = res.TotalCount;
         });
-        _output.WriteLine($"[Benchmark Result] (5a) Search combined with date filter ('amoxicillin' + Today): Median = {dateFilterMed:F1} ms, p95 = {dateFilterP95:F1} ms (Runs: {string.Join(", ", dateFilterRuns)} ms)");
+        _output.WriteLine($"[Benchmark Result] (5a) Search combined with date filter ('amoxicillin' + Today): TotalCount = {count5a}, Median = {dateFilterMed:F1} ms, p95 = {dateFilterP95:F1} ms (Runs: {string.Join(", ", dateFilterRuns)} ms)");
         Assert.True(dateFilterMed <= 200, $"Search combined with date filter median took {dateFilterMed} ms, target <= 200 ms");
 
+        int count5b = 0;
         var (patientFilterMed, patientFilterP95, patientFilterRuns) = await MeasureMultiRunAsync(async () =>
         {
             var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(
@@ -704,8 +716,9 @@ public class SQLiteBenchmarkTests : IDisposable
                 PatientId: patientId,
                 PageSize: 50));
             Assert.Equal(50, res.Items.Count);
+            count5b = res.TotalCount;
         });
-        _output.WriteLine($"[Benchmark Result] (5b) Search combined with patient filter ('amoxicillin' + PatientId): Median = {patientFilterMed:F1} ms, p95 = {patientFilterP95:F1} ms (Runs: {string.Join(", ", patientFilterRuns)} ms)");
+        _output.WriteLine($"[Benchmark Result] (5b) Search combined with patient filter ('amoxicillin' + PatientId): TotalCount = {count5b}, Median = {patientFilterMed:F1} ms, p95 = {patientFilterP95:F1} ms (Runs: {string.Join(", ", patientFilterRuns)} ms)");
         Assert.True(patientFilterMed <= 200, $"Search combined with patient filter median took {patientFilterMed} ms, target <= 200 ms");
 
         var (rareDateMed, rareDateP95, rareDateRuns) = await MeasureMultiRunAsync(async () =>
@@ -735,6 +748,15 @@ public class SQLiteBenchmarkTests : IDisposable
         });
         _output.WriteLine($"[Benchmark Result] (Worst-Case 2) 2,500 matches evenly spread across dates ('spreadskewterm'): Median = {spreadSkewMed:F1} ms, p95 = {spreadSkewP95:F1} ms (Runs: {string.Join(", ", spreadSkewRuns)} ms)");
         Assert.True(spreadSkewMed <= 200, $"Spread skew term search median took {spreadSkewMed} ms, target <= 200 ms");
+
+        // Step 0 Question 1: 5,500 matches all in oldest 5% of dates ('oldestskew5500')
+        var (oldest5500Med, oldest5500P95, oldest5500Runs) = await MeasureMultiRunAsync(async () =>
+        {
+            var res = await rxService.SearchPrescriptionsAsync(new PrescriptionSearchCriteria(SearchText: "oldestskew5500", PageSize: 50));
+            Assert.Equal(50, res.Items.Count);
+        });
+        _output.WriteLine($"[Benchmark Result] (Step 0.1) 5,500 matches all in oldest 5% of dates ('oldestskew5500'): Median = {oldest5500Med:F1} ms, p95 = {oldest5500P95:F1} ms (Runs: {string.Join(", ", oldest5500Runs)} ms)");
+        Assert.True(oldest5500Med <= 500, $"Oldest 5500 skew term search median took {oldest5500Med} ms, target <= 500 ms");
 
         // 2. Open one prescription timing (detailed lookup with items snapshot)
         sw.Restart();
