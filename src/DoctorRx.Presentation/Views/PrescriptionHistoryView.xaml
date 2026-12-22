@@ -165,7 +165,7 @@
                           AutomationProperties.Name="Prescriptions History DataGrid">
                     <DataGrid.Columns>
                         <!-- Prescription Number -->
-                        <DataGridTemplateColumn Header="Prescription #" Width="180">
+                        <DataGridTemplateColumn Header="Prescription #" Width="155">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Button Style="{StaticResource GhostButton}"
@@ -185,25 +185,25 @@
                         <!-- Date -->
                         <DataGridTextColumn Header="Date"
                                             Binding="{Binding PrescriptionDate, StringFormat='{}{0:dd MMM yyyy}'}"
-                                            Width="120" />
+                                            Width="100" />
 
                         <!-- Patient Name -->
                         <DataGridTextColumn Header="Patient Name"
                                             Binding="{Binding PatientName}"
-                                            Width="*" MinWidth="150" />
+                                            Width="*" MinWidth="120" />
 
                         <!-- Patient Record # / MRN -->
                         <DataGridTextColumn Header="Patient MRN"
                                             Binding="{Binding PatientRecordNumber}"
-                                            Width="110" />
+                                            Width="95" />
 
                         <!-- Items Count -->
                         <DataGridTextColumn Header="Medicines"
                                             Binding="{Binding MedicineCount}"
-                                            Width="85" />
+                                            Width="75" />
 
                         <!-- Status Badge -->
-                        <DataGridTemplateColumn Header="Status" Width="170">
+                        <DataGridTemplateColumn Header="Status" Width="125">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="#F1F5F9">
@@ -216,11 +216,11 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- Actions (View, Print, Save as PDF) -->
-                        <DataGridTemplateColumn Header="Actions" Width="200">
+                        <!-- Actions (View, Print, Save as PDF, WhatsApp) -->
+                        <DataGridTemplateColumn Header="Actions" Width="Auto" MinWidth="295">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <!-- View Detail Button -->
                                         <Button Style="{StaticResource SecondaryButton}"
                                                 Command="{Binding DataContext.OpenDetailCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
