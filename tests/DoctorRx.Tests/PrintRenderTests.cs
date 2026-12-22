@@ -440,6 +440,29 @@ public class PrintRenderTests
         });
     }
 
+    private static async Task<byte[]> ExportAndReadPdfAsync(FixedDocument doc, string preferredPath, string title, IProgress<int>? progress = null)
+    {
+        try
+        {
+            await ImagePdfWriter.ExportFixedDocumentToPdfAsync(doc, preferredPath, title, progress);
+            return await File.ReadAllBytesAsync(preferredPath);
+        }
+        catch (IOException)
+        {
+            // Sample PDF may be open in Edge/Chrome/Adobe Reader; test via temp path
+            string tempPath = Path.Combine(Path.GetTempPath(), Path.GetFileName(preferredPath));
+            try
+            {
+                await ImagePdfWriter.ExportFixedDocumentToPdfAsync(doc, tempPath, title, progress);
+                return await File.ReadAllBytesAsync(tempPath);
+            }
+            finally
+            {
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+            }
+        }
+    }
+
     [Fact]
     public async Task ImagePdfWriter_GeneratesValidPdfStructure_AndSavesSamplePdfs()
     {
@@ -455,12 +478,11 @@ public class PrintRenderTests
             var docA4 = PrescriptionDocumentBuilder.Build(rxA4, PrintPaperSize.A4);
             var a4Path = Path.Combine(docsDir, "sample-rx-a4-1page-urdu-english.pdf");
             var progressValues = new List<int>();
-            await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+            a4Bytes = await ExportAndReadPdfAsync(
                 docA4,
                 a4Path,
                 $"DoctorRx prescription {rxA4.PrescriptionNumber}",
                 new Progress<int>(p => progressValues.Add(p)));
-            a4Bytes = await File.ReadAllBytesAsync(a4Path);
             AssertPdfValid(a4Bytes, expectedPages: 1, expectedWidthPx: 2480, expectedHeightPx: 3508, forbiddenPatientName: "Ahmed Khan", expectedTitle: rxA4.PrescriptionNumber);
 
             // 2. A5 2-page mixed Urdu + English sample
@@ -468,11 +490,10 @@ public class PrintRenderTests
             var docA5 = PrescriptionDocumentBuilder.Build(rxA5, PrintPaperSize.A5);
             Assert.True(docA5.Pages.Count >= 2);
             var a5Path = Path.Combine(docsDir, "sample-rx-a5-2page-urdu-english.pdf");
-            await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+            a5Bytes = await ExportAndReadPdfAsync(
                 docA5,
                 a5Path,
                 $"DoctorRx prescription {rxA5.PrescriptionNumber}");
-            a5Bytes = await File.ReadAllBytesAsync(a5Path);
             AssertPdfValid(a5Bytes, expectedPages: docA5.Pages.Count, expectedWidthPx: 1748, expectedHeightPx: 2480, forbiddenPatientName: "Ahmed Khan", expectedTitle: rxA5.PrescriptionNumber);
 
             // 3. A4 5-page long sample
@@ -482,11 +503,10 @@ public class PrintRenderTests
             var doc5 = PrescriptionDocumentBuilder.Build(rx5, PrintPaperSize.A4);
             Assert.True(doc5.Pages.Count >= 5, $"Expected >= 5 pages, got {doc5.Pages.Count}");
             var multiPath = Path.Combine(docsDir, "sample-rx-a4-5page-long.pdf");
-            await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+            multiBytes = await ExportAndReadPdfAsync(
                 doc5,
                 multiPath,
                 $"DoctorRx prescription {rx5.PrescriptionNumber}");
-            multiBytes = await File.ReadAllBytesAsync(multiPath);
             AssertPdfValid(multiBytes, expectedPages: doc5.Pages.Count, expectedWidthPx: 2480, expectedHeightPx: 3508, forbiddenPatientName: "Ahmed Khan", expectedTitle: rx5.PrescriptionNumber);
 
             _output.WriteLine($"[PDF Sizes] A4 1-page: {a4Bytes.Length / 1024.0:F1} KB | A5 {docA5.Pages.Count}-page: {a5Bytes.Length / 1024.0:F1} KB ({a5Bytes.Length / (double)docA5.Pages.Count / 1024.0:F1} KB/page) | A4 5-page: {multiBytes.Length / 1024.0:F1} KB ({multiBytes.Length / 5.0 / 1024.0:F1} KB/page)");
