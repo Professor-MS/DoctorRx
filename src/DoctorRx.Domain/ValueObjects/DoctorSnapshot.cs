@@ -16,6 +16,8 @@ public class DoctorSnapshot
     public string? ClinicPhone { get; set; }
     public string? HeaderText { get; set; }
     public string? FooterText { get; set; }
+    public int? LogoImageId { get; set; }
+    public int? SignatureImageId { get; set; }
 
     public string SafeTitlePrefix => string.IsNullOrWhiteSpace(TitlePrefix) ? "Dr." : TitlePrefix;
     public string SafeRegistrationLabel => string.IsNullOrWhiteSpace(RegistrationLabel) ? "Reg. No." : RegistrationLabel;
@@ -36,7 +38,9 @@ public class DoctorSnapshot
         string? headerText,
         string? footerText,
         string titlePrefix = "Dr.",
-        string registrationLabel = "Reg. No.")
+        string registrationLabel = "Reg. No.",
+        int? logoImageId = null,
+        int? signatureImageId = null)
     {
         Name = name;
         Qualification = qualification;
@@ -50,5 +54,7 @@ public class DoctorSnapshot
         FooterText = footerText;
         TitlePrefix = string.IsNullOrWhiteSpace(titlePrefix) ? "Dr." : titlePrefix;
         RegistrationLabel = string.IsNullOrWhiteSpace(registrationLabel) ? "Reg. No." : registrationLabel;
+        LogoImageId = logoImageId;
+        SignatureImageId = signatureImageId;
     }
 }

@@ -568,7 +568,7 @@ public class DoctorService : IDoctorService
     }
 
     private static DoctorDto MapToDto(Doctor d) =>
-        new(d.Id, d.Name, d.Qualification, d.RegistrationNumber, d.Specialization, d.Phone, d.Email, d.ClinicName, d.ClinicAddress, d.ClinicPhone, d.HeaderText, d.FooterText, d.TitlePrefix, d.RegistrationLabel);
+        new(d.Id, d.Name, d.Qualification, d.RegistrationNumber, d.Specialization, d.Phone, d.Email, d.ClinicName, d.ClinicAddress, d.ClinicPhone, d.HeaderText, d.FooterText, d.TitlePrefix, d.RegistrationLabel, d.LogoImageId, d.SignatureImageId);
 }
 
 public class DashboardService : IDashboardService

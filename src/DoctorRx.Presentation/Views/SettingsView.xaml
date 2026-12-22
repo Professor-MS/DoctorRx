@@ -36,26 +36,41 @@
             <!-- Navigation Tabs -->
             <Border Background="White" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,24">
                 <StackPanel Orientation="Horizontal">
-                    <RadioButton Content="Database &amp; Backups" IsChecked="True" 
+                    <RadioButton Content="Database &amp; Backups" IsChecked="{Binding IsTabDatabase, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="0"
                                  Style="{StaticResource SegmentTabRadioButton}"
                                  Padding="16,10" FontWeight="SemiBold"
                                  AutomationProperties.Name="Database and Backups Tab" />
-                    <RadioButton Content="Doctor Profile" IsChecked="False" IsEnabled="False"
+                    <RadioButton Content="Doctor Profile" IsChecked="{Binding IsTabDoctor, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="1"
                                  Style="{StaticResource SegmentTabRadioButton}"
-                                 Padding="16,10" FontWeight="SemiBold" ToolTip="Doctor Profile settings available in next update"
+                                 Padding="16,10" FontWeight="SemiBold"
                                  AutomationProperties.Name="Doctor Profile Tab" />
-                    <RadioButton Content="Clinic Branding" IsChecked="False" IsEnabled="False"
+                    <RadioButton Content="Clinic Branding" IsChecked="{Binding IsTabBranding, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="2"
                                  Style="{StaticResource SegmentTabRadioButton}"
-                                 Padding="16,10" FontWeight="SemiBold" ToolTip="Clinic Branding settings available in next update"
+                                 Padding="16,10" FontWeight="SemiBold"
                                  AutomationProperties.Name="Clinic Branding Tab" />
-                    <RadioButton Content="Prescription Layout" IsChecked="False" IsEnabled="False"
+                    <RadioButton Content="Prescription Layout" IsChecked="{Binding IsTabLayout, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="3"
                                  Style="{StaticResource SegmentTabRadioButton}"
-                                 Padding="16,10" FontWeight="SemiBold" ToolTip="Layout and paper dimensions available in next update"
+                                 Padding="16,10" FontWeight="SemiBold"
                                  AutomationProperties.Name="Prescription Layout Tab" />
                 </StackPanel>
             </Border>
 
-            <!-- SECTION 1: Database Health & Integrity Card -->
+            <!-- ==================== TAB 0: DATABASE & BACKUPS ==================== -->
+            <StackPanel Visibility="{Binding IsTabDatabase, Converter={StaticResource BoolToVisConverter}}">
+                <!-- Protection Status Banner -->
+                <Border Background="#F8FAFC" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ProtectionStatusSummary}" FontWeight="SemiBold" Foreground="{StaticResource SlateDarkestBrush}" />
+                        <TextBlock Text="{Binding ProtectionWarningMessage}" Foreground="#B45309" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding HasProtectionWarning, Converter={StaticResource BoolToVisConverter}}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- SECTION 1: Database Health & Integrity Card -->
             <Border Style="{StaticResource CardContainer}" Margin="0,0,0,24">
                 <StackPanel>
                     <Grid Margin="0,0,0,14">
@@ -348,6 +363,222 @@
                             <TextBlock Text="Save Backup Preferences" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                </StackPanel>
+            </Border>
+            </StackPanel>
+
+            <!-- ==================== TAB 1: DOCTOR PROFILE ==================== -->
+            <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabDoctor, Converter={StaticResource BoolToVisConverter}}">
+                <StackPanel>
+                    <TextBlock Text="Doctor Profile" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,6" />
+                    <TextBlock Text="Changes apply to new prescriptions. Previously issued prescriptions remain unchanged." Style="{StaticResource BodyMuted}" Margin="0,0,0,16" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Title Prefix" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorTitlePrefix, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Full Name *" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Qualification *" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorQualification, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Specialization *" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorSpecialization, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Reg. Label" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorRegistrationLabel, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Registration Number *" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorRegistrationNumber, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Phone" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorPhone, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Email" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DoctorEmail, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Button Content="Save Doctor Profile" Command="{Binding SaveDoctorProfileCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== TAB 2: CLINIC BRANDING ==================== -->
+            <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabBranding, Converter={StaticResource BoolToVisConverter}}">
+                <StackPanel>
+                    <TextBlock Text="Clinic Branding" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,6" />
+                    <TextBlock Text="Logos and signatures are downscaled (max 500 KB) and stored inside the database as versioned snapshots." Style="{StaticResource BodyMuted}" Margin="0,0,0,16" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Clinic Name *" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding ClinicName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Clinic Phone" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding ClinicPhone, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,12">
+                        <TextBlock Text="Clinic Address" Style="{StaticResource CaptionMuted}" />
+                        <TextBox Text="{Binding ClinicAddress, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Header Text" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding HeaderText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Footer Text" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding FooterText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="Clinic Logo (PNG/JPG)" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <Image Source="{Binding LogoPreview}" MaxHeight="80" Stretch="Uniform" Margin="0,0,0,8" Visibility="{Binding HasLogo, Converter={StaticResource BoolToVisConverter}}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Upload Logo" Command="{Binding UploadLogoCommand}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,0" />
+                                    <Button Content="Clear" Command="{Binding ClearLogoCommand}" Style="{StaticResource SecondaryButton}" Padding="10,6" Visibility="{Binding HasLogo, Converter={StaticResource BoolToVisConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <StackPanel>
+                                <TextBlock Text="Doctor Signature (PNG/JPG)" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <Image Source="{Binding SignaturePreview}" MaxHeight="80" Stretch="Uniform" Margin="0,0,0,8" Visibility="{Binding HasSignature, Converter={StaticResource BoolToVisConverter}}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Upload Signature" Command="{Binding UploadSignatureCommand}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,0" />
+                                    <Button Content="Clear" Command="{Binding ClearSignatureCommand}" Style="{StaticResource SecondaryButton}" Padding="10,6" Visibility="{Binding HasSignature, Converter={StaticResource BoolToVisConverter}}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Button Content="Save Clinic Branding" Command="{Binding SaveClinicBrandingCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== TAB 3: PRESCRIPTION LAYOUT ==================== -->
+            <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabLayout, Converter={StaticResource BoolToVisConverter}}">
+                <StackPanel>
+                    <TextBlock Text="Prescription Layout &amp; Print Defaults" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,16" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Default Paper Size" Style="{StaticResource CaptionMuted}" />
+                            <ComboBox SelectedIndex="{Binding SelectedPaperKindIndex}" Margin="0,4,0,0" Padding="8,6">
+                                <ComboBoxItem Content="A4 Portrait (210 × 297 mm)" />
+                                <ComboBoxItem Content="A5 Portrait (148 × 210 mm)" />
+                                <ComboBoxItem Content="Custom (mm)" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Default Margins" Style="{StaticResource CaptionMuted}" />
+                            <ComboBox SelectedIndex="{Binding SelectedMarginPresetIndex}" Margin="0,4,0,0" Padding="8,6">
+                                <ComboBoxItem Content="Normal" />
+                                <ComboBoxItem Content="Narrow" />
+                                <ComboBoxItem Content="Wide" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12" Visibility="{Binding IsCustomPaperSize, Converter={StaticResource BoolToVisConverter}}">
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="Custom Width (mm)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding CustomWidthMm, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Width="100" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Custom Height (mm)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding CustomHeightMm, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Width="100" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Grid Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="180" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Default Printer" Style="{StaticResource CaptionMuted}" />
+                            <ComboBox ItemsSource="{Binding AvailablePrinters}" SelectedItem="{Binding SelectedDefaultPrinter}" Margin="0,4,0,0" Padding="8,6" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Default Copies" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding DefaultCopies, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Backup Reminder (Days)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding ProtectionDaysThreshold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Button Content="Save Layout Defaults" Command="{Binding SaveLayoutSettingsCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
                 </StackPanel>
             </Border>
         </StackPanel>

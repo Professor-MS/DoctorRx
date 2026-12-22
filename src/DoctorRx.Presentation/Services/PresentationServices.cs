@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using DoctorRx.Application.Interfaces;
 using DoctorRx.Presentation.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -184,10 +185,20 @@ public class DialogService : IDialogService
 public class PrintPreviewLauncher : IPrintPreviewLauncher
 {
     private readonly IDialogService _dialogService;
+    private readonly Printing.IPrintManager? _printManager;
+    private readonly IAppPreferencesService? _preferencesService;
+    private readonly IBrandingImageService? _brandingImageService;
 
-    public PrintPreviewLauncher(IDialogService dialogService)
+    public PrintPreviewLauncher(
+        IDialogService dialogService,
+        Printing.IPrintManager? printManager = null,
+        IAppPreferencesService? preferencesService = null,
+        IBrandingImageService? brandingImageService = null)
     {
         _dialogService = dialogService;
+        _printManager = printManager;
+        _preferencesService = preferencesService;
+        _brandingImageService = brandingImageService;
     }
 
     public void Launch(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -199,13 +210,13 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
             {
                 app.Dispatcher.Invoke(() =>
                 {
-                    var preview = new Views.PrintPreviewWindow(prescription);
+                    var preview = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService);
                     preview.ShowDialog();
                 });
                 return;
             }
 
-            var window = new Views.PrintPreviewWindow(prescription);
+            var window = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService);
             window.ShowDialog();
             return;
         }
@@ -217,10 +228,23 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
 public class InvestigationPrintLauncher : IInvestigationPrintLauncher
 {
     private readonly IDialogService _dialogService;
+    private readonly Printing.IPrintManager? _printManager;
+    private readonly IAppPreferencesService? _preferencesService;
+    private readonly IBrandingImageService? _brandingImageService;
+    private readonly IDoctorService? _doctorService;
 
-    public InvestigationPrintLauncher(IDialogService dialogService)
+    public InvestigationPrintLauncher(
+        IDialogService dialogService,
+        Printing.IPrintManager? printManager = null,
+        IAppPreferencesService? preferencesService = null,
+        IBrandingImageService? brandingImageService = null,
+        IDoctorService? doctorService = null)
     {
         _dialogService = dialogService;
+        _printManager = printManager;
+        _preferencesService = preferencesService;
+        _brandingImageService = brandingImageService;
+        _doctorService = doctorService;
     }
 
     public void Launch(DoctorRx.Application.DTOs.InvestigationRequestDetailDto request)
@@ -232,13 +256,13 @@ public class InvestigationPrintLauncher : IInvestigationPrintLauncher
             {
                 app.Dispatcher.Invoke(() =>
                 {
-                    var preview = new Views.InvestigationPrintPreviewWindow(request);
+                    var preview = new Views.InvestigationPrintPreviewWindow(request, null, _printManager, _preferencesService, _brandingImageService, _doctorService);
                     preview.ShowDialog();
                 });
                 return;
             }
 
-            var window = new Views.InvestigationPrintPreviewWindow(request);
+            var window = new Views.InvestigationPrintPreviewWindow(request, null, _printManager, _preferencesService, _brandingImageService, _doctorService);
             window.ShowDialog();
             return;
         }
@@ -250,10 +274,17 @@ public class InvestigationPrintLauncher : IInvestigationPrintLauncher
 public class PrescriptionPdfExporter : IPrescriptionPdfExporter
 {
     private readonly IDialogService _dialogService;
+    private readonly IAppPreferencesService? _preferencesService;
+    private readonly IBrandingImageService? _brandingImageService;
 
-    public PrescriptionPdfExporter(IDialogService dialogService)
+    public PrescriptionPdfExporter(
+        IDialogService dialogService,
+        IAppPreferencesService? preferencesService = null,
+        IBrandingImageService? brandingImageService = null)
     {
         _dialogService = dialogService;
+        _preferencesService = preferencesService;
+        _brandingImageService = brandingImageService;
     }
 
     public async System.Threading.Tasks.Task ExportAsync(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -278,7 +309,31 @@ public class PrescriptionPdfExporter : IPrescriptionPdfExporter
         string refId = $"PDF-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
         try
         {
-            var doc = Printing.PrescriptionDocumentBuilder.Build(prescription, Printing.PrintPaperSize.A4);
+            var prefs = _preferencesService?.GetPreferences();
+            var paperSize = prefs?.PaperKind switch
+            {
+                PreferredPaperKind.A5 => Printing.PrintPaperSize.A5,
+                PreferredPaperKind.Custom => Printing.PrintPaperSize.CustomMillimeters(prefs.CustomWidthMm, prefs.CustomHeightMm),
+                _ => Printing.PrintPaperSize.A4
+            };
+            var margins = prefs?.MarginPreset switch
+            {
+                PreferredMarginPreset.Narrow => new System.Windows.Thickness(22, 20, 22, 20),
+                PreferredMarginPreset.Wide => new System.Windows.Thickness(54, 48, 54, 48),
+                _ => Printing.PrintOptions.DefaultMargins
+            };
+
+            byte[]? logoBytes = null;
+            byte[]? sigBytes = null;
+            if (_brandingImageService != null && prescription.DoctorSnapshot != null)
+            {
+                if (prescription.DoctorSnapshot.LogoImageId.HasValue)
+                    logoBytes = await _brandingImageService.GetImageBytesAsync(prescription.DoctorSnapshot.LogoImageId.Value);
+                if (prescription.DoctorSnapshot.SignatureImageId.HasValue)
+                    sigBytes = await _brandingImageService.GetImageBytesAsync(prescription.DoctorSnapshot.SignatureImageId.Value);
+            }
+
+            var doc = Printing.PrescriptionDocumentBuilder.Build(prescription, paperSize, margins, logoBytes, sigBytes);
             await Printing.ImagePdfWriter.ExportFixedDocumentToPdfAsync(
                 doc,
                 dlg.FileName,

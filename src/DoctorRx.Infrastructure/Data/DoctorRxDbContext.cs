@@ -27,6 +27,7 @@ public class DoctorRxDbContext : DbContext
     public DbSet<InvestigationCatalogItem> InvestigationCatalogItems => Set<InvestigationCatalogItem>();
     public DbSet<InvestigationRequest> InvestigationRequests => Set<InvestigationRequest>();
     public DbSet<InvestigationRequestItem> InvestigationRequestItems => Set<InvestigationRequestItem>();
+    public DbSet<DoctorBrandingImage> DoctorBrandingImages => Set<DoctorBrandingImage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -79,6 +80,22 @@ public class DoctorRxDbContext : DbContext
                 .IsUnique()
                 .HasFilter("IsActive = 1")
                 .HasDatabaseName("IX_Doctors_SingleActive");
+        });
+
+        // DoctorBrandingImage configuration (immutable versioned logo & signature)
+        modelBuilder.Entity<DoctorBrandingImage>(entity =>
+        {
+            entity.ToTable("DoctorBrandingImages");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ContentType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ImageBytes).IsRequired();
+            entity.HasIndex(e => new { e.DoctorId, e.ImageKind, e.Version })
+                .IsUnique()
+                .HasDatabaseName("IX_DoctorBrandingImages_Doctor_Kind_Version");
+            entity.HasOne(e => e.Doctor)
+                .WithMany()
+                .HasForeignKey(e => e.DoctorId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Medicine catalog configuration (Zero clinical defaults)
@@ -140,6 +157,8 @@ public class DoctorRxDbContext : DbContext
                 d.Property(x => x.ClinicPhone).HasColumnName("Doctor_ClinicPhone").HasMaxLength(30);
                 d.Property(x => x.HeaderText).HasColumnName("Doctor_HeaderText").HasMaxLength(500);
                 d.Property(x => x.FooterText).HasColumnName("Doctor_FooterText").HasMaxLength(500);
+                d.Property(x => x.LogoImageId).HasColumnName("Doctor_LogoImageId");
+                d.Property(x => x.SignatureImageId).HasColumnName("Doctor_SignatureImageId");
             });
 
             // Owned Patient Snapshot

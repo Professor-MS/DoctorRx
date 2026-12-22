@@ -5,10 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.Input;
 using DoctorRx.Application.DTOs;
 using DoctorRx.Application.Interfaces;
+using DoctorRx.Domain.Entities;
 using DoctorRx.Domain.Interfaces;
+using DoctorRx.Presentation.Printing;
 using DoctorRx.Presentation.Services;
 using Microsoft.Win32;
 
@@ -25,6 +28,11 @@ public class SettingsViewModel : ViewModelBase
     private readonly IAppPaths _appPaths;
     private readonly IDialogService _dialogService;
     private readonly IClock _clock;
+    private readonly IDoctorService? _doctorService;
+    private readonly IBrandingImageService? _brandingImageService;
+    private readonly IAppPreferencesService? _preferencesService;
+    private readonly IPrintManager? _printManager;
+    private readonly IProtectionStatusService? _protectionStatusService;
 
     private int _selectedTabIndex = 0;
     private string _databaseSizeText = "Calculating...";
@@ -48,11 +56,114 @@ public class SettingsViewModel : ViewModelBase
 
     private BackupMetadataDto? _selectedBackup;
 
+    // Protection status
+    private bool _isProtected;
+    private string _protectionStatusSummary = "Checking backup protection...";
+    private string? _protectionWarningMessage;
+
+    // Doctor Profile & Clinic Branding fields
+    private DoctorDto? _activeDoctor;
+    private string _doctorTitlePrefix = "Dr.";
+    private string _doctorName = string.Empty;
+    private string _doctorQualification = string.Empty;
+    private string _doctorRegistrationLabel = "Reg. No.";
+    private string _doctorRegistrationNumber = string.Empty;
+    private string _doctorSpecialization = string.Empty;
+    private string? _doctorPhone;
+    private string? _doctorEmail;
+    private string _clinicName = string.Empty;
+    private string? _clinicAddress;
+    private string? _clinicPhone;
+    private string? _headerText;
+    private string? _footerText;
+    private BitmapImage? _logoPreview;
+    private BitmapImage? _signaturePreview;
+
+    // Prescription Layout fields
+    private PreferredPaperKind _selectedPaperKind = PreferredPaperKind.A4;
+    private double _customWidthMm = 210.0;
+    private double _customHeightMm = 297.0;
+    private PreferredMarginPreset _selectedMarginPreset = PreferredMarginPreset.Normal;
+    private int _defaultCopies = 1;
+    private string? _selectedDefaultPrinter;
+    private int _protectionDaysThreshold = 7;
+
+    public ObservableCollection<string> AvailablePrinters { get; } = new();
+
+    public bool IsTabDatabase => SelectedTabIndex == 0;
+    public bool IsTabDoctor => SelectedTabIndex == 1;
+    public bool IsTabBranding => SelectedTabIndex == 2;
+    public bool IsTabLayout => SelectedTabIndex == 3;
+
     public int SelectedTabIndex
     {
         get => _selectedTabIndex;
-        set => SetProperty(ref _selectedTabIndex, value);
+        set
+        {
+            if (SetProperty(ref _selectedTabIndex, value))
+            {
+                OnPropertyChanged(nameof(IsTabDatabase));
+                OnPropertyChanged(nameof(IsTabDoctor));
+                OnPropertyChanged(nameof(IsTabBranding));
+                OnPropertyChanged(nameof(IsTabLayout));
+            }
+        }
     }
+
+    public bool IsProtected { get => _isProtected; set => SetProperty(ref _isProtected, value); }
+    public string ProtectionStatusSummary { get => _protectionStatusSummary; set => SetProperty(ref _protectionStatusSummary, value); }
+    public string? ProtectionWarningMessage
+    {
+        get => _protectionWarningMessage;
+        set
+        {
+            if (SetProperty(ref _protectionWarningMessage, value))
+                OnPropertyChanged(nameof(HasProtectionWarning));
+        }
+    }
+    public bool HasProtectionWarning => !string.IsNullOrWhiteSpace(ProtectionWarningMessage);
+
+    public string DoctorTitlePrefix { get => _doctorTitlePrefix; set => SetProperty(ref _doctorTitlePrefix, value); }
+    public string DoctorName { get => _doctorName; set => SetProperty(ref _doctorName, value); }
+    public string DoctorQualification { get => _doctorQualification; set => SetProperty(ref _doctorQualification, value); }
+    public string DoctorRegistrationLabel { get => _doctorRegistrationLabel; set => SetProperty(ref _doctorRegistrationLabel, value); }
+    public string DoctorRegistrationNumber { get => _doctorRegistrationNumber; set => SetProperty(ref _doctorRegistrationNumber, value); }
+    public string DoctorSpecialization { get => _doctorSpecialization; set => SetProperty(ref _doctorSpecialization, value); }
+    public string? DoctorPhone { get => _doctorPhone; set => SetProperty(ref _doctorPhone, value); }
+    public string? DoctorEmail { get => _doctorEmail; set => SetProperty(ref _doctorEmail, value); }
+    public string ClinicName { get => _clinicName; set => SetProperty(ref _clinicName, value); }
+    public string? ClinicAddress { get => _clinicAddress; set => SetProperty(ref _clinicAddress, value); }
+    public string? ClinicPhone { get => _clinicPhone; set => SetProperty(ref _clinicPhone, value); }
+    public string? HeaderText { get => _headerText; set => SetProperty(ref _headerText, value); }
+    public string? FooterText { get => _footerText; set => SetProperty(ref _footerText, value); }
+    public BitmapImage? LogoPreview { get => _logoPreview; set { if (SetProperty(ref _logoPreview, value)) OnPropertyChanged(nameof(HasLogo)); } }
+    public BitmapImage? SignaturePreview { get => _signaturePreview; set { if (SetProperty(ref _signaturePreview, value)) OnPropertyChanged(nameof(HasSignature)); } }
+    public bool HasLogo => LogoPreview != null;
+    public bool HasSignature => SignaturePreview != null;
+
+    public int SelectedPaperKindIndex
+    {
+        get => (int)_selectedPaperKind;
+        set
+        {
+            var next = (PreferredPaperKind)Math.Clamp(value, 0, 2);
+            if (SetProperty(ref _selectedPaperKind, next))
+            {
+                OnPropertyChanged(nameof(IsCustomPaperSize));
+            }
+        }
+    }
+    public bool IsCustomPaperSize => _selectedPaperKind == PreferredPaperKind.Custom;
+    public double CustomWidthMm { get => _customWidthMm; set => SetProperty(ref _customWidthMm, value); }
+    public double CustomHeightMm { get => _customHeightMm; set => SetProperty(ref _customHeightMm, value); }
+    public int SelectedMarginPresetIndex
+    {
+        get => (int)_selectedMarginPreset;
+        set => SetProperty(ref _selectedMarginPreset, (PreferredMarginPreset)Math.Clamp(value, 0, 2));
+    }
+    public int DefaultCopies { get => _defaultCopies; set => SetProperty(ref _defaultCopies, Math.Clamp(value, 1, 10)); }
+    public string? SelectedDefaultPrinter { get => _selectedDefaultPrinter; set => SetProperty(ref _selectedDefaultPrinter, value); }
+    public int ProtectionDaysThreshold { get => _protectionDaysThreshold; set => SetProperty(ref _protectionDaysThreshold, Math.Clamp(value, 1, 365)); }
 
     public string DatabasePath => _appPaths.DatabasePath;
     public string BackupsDirectory => _appPaths.BackupsDirectory;
@@ -177,6 +288,14 @@ public class SettingsViewModel : ViewModelBase
     public ICommand RunFullIntegrityCheckCommand { get; }
     public ICommand SaveBackupSettingsCommand { get; }
     public ICommand BrowseFolderCommand { get; }
+    public ICommand SelectTabCommand { get; }
+    public ICommand SaveDoctorProfileCommand { get; }
+    public ICommand SaveClinicBrandingCommand { get; }
+    public ICommand UploadLogoCommand { get; }
+    public ICommand ClearLogoCommand { get; }
+    public ICommand UploadSignatureCommand { get; }
+    public ICommand ClearSignatureCommand { get; }
+    public ICommand SaveLayoutSettingsCommand { get; }
 
     public SettingsViewModel()
     {
@@ -197,6 +316,14 @@ public class SettingsViewModel : ViewModelBase
         RunFullIntegrityCheckCommand = new RelayCommand(() => { });
         SaveBackupSettingsCommand = new RelayCommand(() => { });
         BrowseFolderCommand = new RelayCommand(() => { });
+        SelectTabCommand = new RelayCommand<string>(_ => { });
+        SaveDoctorProfileCommand = new RelayCommand(() => { });
+        SaveClinicBrandingCommand = new RelayCommand(() => { });
+        UploadLogoCommand = new RelayCommand(() => { });
+        ClearLogoCommand = new RelayCommand(() => { });
+        UploadSignatureCommand = new RelayCommand(() => { });
+        ClearSignatureCommand = new RelayCommand(() => { });
+        SaveLayoutSettingsCommand = new RelayCommand(() => { });
     }
 
     public SettingsViewModel(
@@ -206,7 +333,12 @@ public class SettingsViewModel : ViewModelBase
         IDatabaseHealthService healthService,
         IAppPaths appPaths,
         IDialogService dialogService,
-        IClock clock)
+        IClock clock,
+        IDoctorService? doctorService = null,
+        IBrandingImageService? brandingImageService = null,
+        IAppPreferencesService? preferencesService = null,
+        IPrintManager? printManager = null,
+        IProtectionStatusService? protectionStatusService = null)
     {
         _backupService = backupService;
         _restoreService = restoreService;
@@ -215,6 +347,11 @@ public class SettingsViewModel : ViewModelBase
         _appPaths = appPaths;
         _dialogService = dialogService;
         _clock = clock;
+        _doctorService = doctorService;
+        _brandingImageService = brandingImageService;
+        _preferencesService = preferencesService;
+        _printManager = printManager;
+        _protectionStatusService = protectionStatusService;
 
         BackupNowCommand = new AsyncRelayCommand(CreateManualBackupAsync);
         RefreshBackupsCommand = new AsyncRelayCommand(LoadBackupsAsync);
@@ -225,13 +362,27 @@ public class SettingsViewModel : ViewModelBase
         RunFullIntegrityCheckCommand = new AsyncRelayCommand(RunFullIntegrityCheckAsync);
         SaveBackupSettingsCommand = new AsyncRelayCommand(SaveSettingsAsync);
         BrowseFolderCommand = new RelayCommand(BrowseBackupFolder);
+        SelectTabCommand = new RelayCommand<string>(tab =>
+        {
+            if (int.TryParse(tab, out int idx)) SelectedTabIndex = idx;
+        });
+        SaveDoctorProfileCommand = new AsyncRelayCommand(SaveDoctorAndBrandingAsync);
+        SaveClinicBrandingCommand = new AsyncRelayCommand(SaveDoctorAndBrandingAsync);
+        UploadLogoCommand = new AsyncRelayCommand(() => UploadBrandingImageAsync(BrandingImageKind.ClinicLogo));
+        ClearLogoCommand = new AsyncRelayCommand(() => ClearBrandingImageAsync(BrandingImageKind.ClinicLogo));
+        UploadSignatureCommand = new AsyncRelayCommand(() => UploadBrandingImageAsync(BrandingImageKind.DoctorSignature));
+        ClearSignatureCommand = new AsyncRelayCommand(() => ClearBrandingImageAsync(BrandingImageKind.DoctorSignature));
+        SaveLayoutSettingsCommand = new AsyncRelayCommand(SaveLayoutSettingsAsync);
     }
 
     public override async Task InitializeAsync(object? parameter = null)
     {
         LoadSettings();
+        LoadLayoutSettings();
+        await LoadDoctorAndBrandingAsync();
         await RefreshHealthAndMetricsAsync();
         await LoadBackupsAsync();
+        await RefreshProtectionStatusAsync();
     }
 
     private void LoadSettings()
@@ -614,6 +765,197 @@ public class SettingsViewModel : ViewModelBase
         if (openFolderDialog.ShowDialog() == true)
         {
             CustomBackupDestination = openFolderDialog.FolderName;
+            IsDestinationOnSameDrive = _autoBackupService.IsDestinationOnSameDriveAsDatabase(CustomBackupDestination);
+        }
+    }
+
+    private async Task LoadDoctorAndBrandingAsync()
+    {
+        if (_doctorService == null) return;
+        _activeDoctor = await _doctorService.GetActiveDoctorAsync();
+        if (_activeDoctor == null) return;
+
+        DoctorTitlePrefix = _activeDoctor.TitlePrefix;
+        DoctorName = _activeDoctor.Name;
+        DoctorQualification = _activeDoctor.Qualification;
+        DoctorRegistrationLabel = _activeDoctor.RegistrationLabel;
+        DoctorRegistrationNumber = _activeDoctor.RegistrationNumber;
+        DoctorSpecialization = _activeDoctor.Specialization;
+        DoctorPhone = _activeDoctor.Phone;
+        DoctorEmail = _activeDoctor.Email;
+        ClinicName = _activeDoctor.ClinicName;
+        ClinicAddress = _activeDoctor.ClinicAddress;
+        ClinicPhone = _activeDoctor.ClinicPhone;
+        HeaderText = _activeDoctor.HeaderText;
+        FooterText = _activeDoctor.FooterText;
+
+        if (_brandingImageService != null)
+        {
+            LogoPreview = _activeDoctor.LogoImageId.HasValue
+                ? BytesToBitmapImage(await _brandingImageService.GetImageBytesAsync(_activeDoctor.LogoImageId.Value))
+                : null;
+            SignaturePreview = _activeDoctor.SignatureImageId.HasValue
+                ? BytesToBitmapImage(await _brandingImageService.GetImageBytesAsync(_activeDoctor.SignatureImageId.Value))
+                : null;
+        }
+    }
+
+    private async Task SaveDoctorAndBrandingAsync()
+    {
+        if (_doctorService == null) return;
+        if (_activeDoctor == null)
+        {
+            _activeDoctor = await _doctorService.GetActiveDoctorAsync();
+        }
+        if (_activeDoctor == null)
+        {
+            _dialogService.ShowWarning("Doctor Profile", "No active doctor profile found.");
+            return;
+        }
+
+        var result = await _doctorService.UpdateDoctorAsync(new UpdateDoctorDto
+        {
+            Id = _activeDoctor.Id,
+            TitlePrefix = DoctorTitlePrefix,
+            Name = DoctorName,
+            Qualification = DoctorQualification,
+            RegistrationLabel = DoctorRegistrationLabel,
+            RegistrationNumber = DoctorRegistrationNumber,
+            Specialization = DoctorSpecialization,
+            Phone = DoctorPhone,
+            Email = DoctorEmail,
+            ClinicName = ClinicName,
+            ClinicAddress = ClinicAddress,
+            ClinicPhone = ClinicPhone,
+            HeaderText = HeaderText,
+            FooterText = FooterText
+        });
+
+        if (result.IsSuccess)
+        {
+            _activeDoctor = result.Value;
+            _dialogService.ShowInformation("Settings Saved", "Profile and clinic branding changes have been saved. Changes apply to new prescriptions only.");
+        }
+        else
+        {
+            _dialogService.ShowError("Validation Error", result.ErrorMessage ?? "Unable to save profile.");
+        }
+    }
+
+    private async Task UploadBrandingImageAsync(BrandingImageKind kind)
+    {
+        if (_brandingImageService == null || _activeDoctor == null) return;
+
+        var dlg = new OpenFileDialog
+        {
+            Filter = "Image Files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+            Title = kind == BrandingImageKind.ClinicLogo ? "Select Clinic Logo (PNG or JPG)" : "Select Doctor Signature (PNG or JPG)"
+        };
+
+        if (dlg.ShowDialog() != true) return;
+
+        var rawBytes = await File.ReadAllBytesAsync(dlg.FileName);
+        var saveResult = await _brandingImageService.SaveDoctorImageAsync(_activeDoctor.Id, kind, rawBytes, dlg.FileName);
+        if (saveResult.IsSuccess)
+        {
+            await LoadDoctorAndBrandingAsync();
+            _dialogService.ShowInformation("Image Saved", "Image validated, downscaled, and stored securely inside the database.");
+        }
+        else
+        {
+            _dialogService.ShowError("Invalid Image", saveResult.ErrorMessage ?? "Could not save image.");
+        }
+    }
+
+    private async Task ClearBrandingImageAsync(BrandingImageKind kind)
+    {
+        if (_brandingImageService == null || _activeDoctor == null) return;
+        var result = await _brandingImageService.ClearDoctorImageAsync(_activeDoctor.Id, kind);
+        if (result.IsSuccess)
+        {
+            await LoadDoctorAndBrandingAsync();
+        }
+    }
+
+    private void LoadLayoutSettings()
+    {
+        AvailablePrinters.Clear();
+        AvailablePrinters.Add("(System Print Dialog)");
+        if (_printManager != null)
+        {
+            foreach (var p in _printManager.GetAvailablePrinters())
+            {
+                AvailablePrinters.Add(p);
+            }
+        }
+
+        if (_preferencesService == null) return;
+        var prefs = _preferencesService.GetPreferences();
+        SelectedPaperKindIndex = (int)prefs.PaperKind;
+        CustomWidthMm = prefs.CustomWidthMm;
+        CustomHeightMm = prefs.CustomHeightMm;
+        SelectedMarginPresetIndex = (int)prefs.MarginPreset;
+        DefaultCopies = prefs.DefaultCopies;
+        ProtectionDaysThreshold = prefs.ProtectionDaysThreshold;
+        SelectedDefaultPrinter = string.IsNullOrWhiteSpace(prefs.DefaultPrinterName)
+            ? "(System Print Dialog)"
+            : prefs.DefaultPrinterName;
+    }
+
+    private async Task SaveLayoutSettingsAsync()
+    {
+        if (_preferencesService == null) return;
+        try
+        {
+            var prefs = _preferencesService.GetPreferences();
+            prefs.PaperKind = (PreferredPaperKind)SelectedPaperKindIndex;
+            prefs.CustomWidthMm = Math.Clamp(CustomWidthMm, 80, 400);
+            prefs.CustomHeightMm = Math.Clamp(CustomHeightMm, 100, 600);
+            prefs.MarginPreset = (PreferredMarginPreset)SelectedMarginPresetIndex;
+            prefs.DefaultCopies = DefaultCopies;
+            prefs.ProtectionDaysThreshold = ProtectionDaysThreshold;
+            prefs.DefaultPrinterName = string.IsNullOrWhiteSpace(SelectedDefaultPrinter) || SelectedDefaultPrinter == "(System Print Dialog)"
+                ? null
+                : SelectedDefaultPrinter;
+
+            await _preferencesService.SavePreferencesAsync(prefs);
+            await RefreshProtectionStatusAsync();
+            _dialogService.ShowInformation("Layout Saved", "Prescription layout and print defaults have been saved.");
+        }
+        catch (Exception ex)
+        {
+            var refId = $"LAY-SAV-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Could not save layout preferences. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Save Failed", $"Could not save layout preferences.\n\nReference ID: {refId}");
+        }
+    }
+
+    private async Task RefreshProtectionStatusAsync()
+    {
+        if (_protectionStatusService == null) return;
+        var report = await _protectionStatusService.EvaluateAsync();
+        IsProtected = report.IsProtected;
+        ProtectionStatusSummary = report.StatusSummary;
+        ProtectionWarningMessage = report.WarningMessage;
+    }
+
+    private static BitmapImage? BytesToBitmapImage(byte[]? bytes)
+    {
+        if (bytes == null || bytes.Length == 0) return null;
+        try
+        {
+            var img = new BitmapImage();
+            using var ms = new MemoryStream(bytes);
+            img.BeginInit();
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.StreamSource = ms;
+            img.EndInit();
+            img.Freeze();
+            return img;
+        }
+        catch
+        {
+            return null;
         }
     }
 }

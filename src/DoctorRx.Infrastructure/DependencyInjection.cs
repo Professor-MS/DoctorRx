@@ -44,6 +44,8 @@ public static class DependencyInjection
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddTransient<IBackupService, BackupService>();
         services.AddSingleton<IAutoBackupService, AutoBackupService>();
+        services.AddSingleton<IAppPreferencesService, AppPreferencesService>();
+        services.AddSingleton<IProtectionStatusService, ProtectionStatusService>();
         services.AddTransient<IRestoreService, RestoreService>();
         services.AddTransient<IDatabaseHealthService, DatabaseHealthService>();
 

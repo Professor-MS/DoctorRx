@@ -194,6 +194,91 @@ public class BackupService : IBackupService
         return await VerifyBackupInternalAsync(backupFilePath, cancellationToken);
     }
 
+    public async Task<BackupContentSummary> InspectBackupSummaryAsync(string backupFilePath, CancellationToken cancellationToken = default)
+    {
+        var verification = await VerifyBackupAsync(backupFilePath, cancellationToken);
+        if (!verification.IsValid)
+        {
+            return new BackupContentSummary(false, verification.ErrorMessage ?? "Backup verification failed.", null, null, 0, 0, DateTime.MinValue, string.Empty);
+        }
+
+        string tempDbPath = Path.Combine(Path.GetTempPath(), $"drx_inspect_{Guid.NewGuid():N}.db");
+        try
+        {
+            BackupManifest? manifest = null;
+            using (var zipStream = _fileSystem.OpenRead(backupFilePath))
+            using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read))
+            {
+                var manifestEntry = archive.GetEntry("manifest.json");
+                if (manifestEntry != null)
+                {
+                    using var ms = manifestEntry.Open();
+                    manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(ms, JsonOptions, cancellationToken);
+                }
+
+                var dbEntry = archive.GetEntry("snapshot.db");
+                if (dbEntry == null)
+                {
+                    return new BackupContentSummary(false, "Backup archive is missing database snapshot.", null, null, 0, 0, DateTime.MinValue, string.Empty);
+                }
+
+                using var entryStream = dbEntry.Open();
+                using var fs = File.Create(tempDbPath);
+                await entryStream.CopyToAsync(fs, cancellationToken);
+            }
+
+            string? doctorName = null;
+            string? clinicName = null;
+            var connStr = new SqliteConnectionStringBuilder
+            {
+                DataSource = tempDbPath,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false
+            }.ConnectionString;
+
+            await using (var conn = new SqliteConnection(connStr))
+            {
+                await conn.OpenAsync(cancellationToken);
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT Name, ClinicName FROM Doctors WHERE IsActive = 1 LIMIT 1;";
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    doctorName = reader.IsDBNull(0) ? null : reader.GetString(0);
+                    clinicName = reader.IsDBNull(1) ? null : reader.GetString(1);
+                }
+            }
+
+            int patients = 0;
+            int prescriptions = 0;
+            if (manifest != null)
+            {
+                manifest.TableRowCounts.TryGetValue("Patients", out patients);
+                manifest.TableRowCounts.TryGetValue("Prescriptions", out prescriptions);
+            }
+
+            return new BackupContentSummary(
+                IsValid: true,
+                ErrorMessage: null,
+                DoctorName: doctorName,
+                ClinicName: clinicName,
+                PatientCount: patients,
+                PrescriptionCount: prescriptions,
+                CreatedAtUtc: manifest?.CreatedAtUtc ?? DateTime.MinValue,
+                AppVersion: manifest?.AppVersion ?? "Unknown");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to inspect backup summary.");
+            return new BackupContentSummary(false, "Unable to read backup contents.", null, null, 0, 0, DateTime.MinValue, string.Empty);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (File.Exists(tempDbPath)) File.Delete(tempDbPath); } catch { }
+        }
+    }
+
     public Task<IReadOnlyList<BackupMetadataDto>> GetAvailableBackupsAsync(string directory, CancellationToken cancellationToken = default)
     {
         var result = new List<BackupMetadataDto>();

@@ -232,6 +232,11 @@ public class BackupRetentionTests : IDisposable
             return Task.FromResult(new BackupVerificationResult(true, "Verified", null, "ok", "ok", true, true));
         }
 
+        public Task<BackupContentSummary> InspectBackupSummaryAsync(string backupFilePath, System.Threading.CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new BackupContentSummary(true, null, "Dr. Stub", "Stub Clinic", 0, 0, DateTime.UtcNow, "1.0.0"));
+        }
+
         public Task<IReadOnlyList<BackupMetadataDto>> GetAvailableBackupsAsync(string directory, System.Threading.CancellationToken cancellationToken = default)
         {
             var list = new List<BackupMetadataDto>();

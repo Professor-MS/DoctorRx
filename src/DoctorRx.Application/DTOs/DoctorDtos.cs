@@ -16,7 +16,9 @@ public record DoctorDto(
     string? HeaderText,
     string? FooterText,
     string TitlePrefix = "Dr.",
-    string RegistrationLabel = "Reg. No."
+    string RegistrationLabel = "Reg. No.",
+    int? LogoImageId = null,
+    int? SignatureImageId = null
 )
 {
     public string DisplayName => DoctorDisplayNameFormatter.Format(TitlePrefix, Name);

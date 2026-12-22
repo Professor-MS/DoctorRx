@@ -19,6 +19,8 @@ public class DashboardViewModel : ViewModelBase
     private readonly IAutoBackupService? _autoBackupService;
     private readonly IBackupService? _backupService;
     private readonly IAppPaths? _appPaths;
+    private readonly IProtectionStatusService? _protectionStatusService;
+    private readonly IAppPreferencesService? _preferencesService;
 
     private int _totalPatients;
     private int _prescriptionsToday;
@@ -30,6 +32,20 @@ public class DashboardViewModel : ViewModelBase
     private string _backupBadgeBrush = "#64748B";
     private bool _isBackupHealthy = true;
     private bool _isBackingUp;
+    private bool _showBackupReminderBanner;
+    private string? _backupReminderWarning;
+
+    public bool ShowBackupReminderBanner
+    {
+        get => _showBackupReminderBanner;
+        set => SetProperty(ref _showBackupReminderBanner, value);
+    }
+
+    public string? BackupReminderWarning
+    {
+        get => _backupReminderWarning;
+        set => SetProperty(ref _backupReminderWarning, value);
+    }
 
     public string LastBackupText
     {
@@ -142,6 +158,7 @@ public class DashboardViewModel : ViewModelBase
     public ICommand RefreshCommand { get; }
     public ICommand ResumeDraftCommand { get; }
     public ICommand DiscardDraftCommand { get; }
+    public ICommand SnoozeBackupReminderCommand { get; }
 
     public DashboardViewModel(
         IDashboardService dashboardService,
@@ -149,7 +166,9 @@ public class DashboardViewModel : ViewModelBase
         IDraftService draftService,
         IAutoBackupService? autoBackupService = null,
         IBackupService? backupService = null,
-        IAppPaths? appPaths = null)
+        IAppPaths? appPaths = null,
+        IProtectionStatusService? protectionStatusService = null,
+        IAppPreferencesService? preferencesService = null)
     {
         _dashboardService = dashboardService;
         _navigationService = navigationService;
@@ -157,6 +176,8 @@ public class DashboardViewModel : ViewModelBase
         _autoBackupService = autoBackupService;
         _backupService = backupService;
         _appPaths = appPaths;
+        _protectionStatusService = protectionStatusService;
+        _preferencesService = preferencesService;
 
         NewPrescriptionCommand = new RelayCommand(() => _navigationService.NavigateTo(NavigationDestination.NewPrescription));
         ViewAllPatientsCommand = new RelayCommand(() => _navigationService.NavigateTo(NavigationDestination.Patients));
@@ -211,6 +232,17 @@ public class DashboardViewModel : ViewModelBase
                 await LoadStatsAsync();
             }
         });
+
+        SnoozeBackupReminderCommand = new AsyncRelayCommand(async () =>
+        {
+            if (_preferencesService != null)
+            {
+                var prefs = _preferencesService.GetPreferences();
+                prefs.BackupReminderSnoozeUntilUtc = DateTime.UtcNow.AddDays(7);
+                await _preferencesService.SavePreferencesAsync(prefs);
+            }
+            ShowBackupReminderBanner = false;
+        });
     }
 
     public override async Task InitializeAsync(object? parameter = null)
@@ -252,8 +284,18 @@ public class DashboardViewModel : ViewModelBase
             }
             ActiveDraftsCount = drafts.Count;
 
-            // Load backup status
-            if (_autoBackupService != null)
+            // Load backup protection status
+            if (_protectionStatusService != null)
+            {
+                var protection = await _protectionStatusService.EvaluateAsync();
+                LastBackupText = protection.StatusSummary;
+                BackupBadgeText = protection.IsProtected ? "Protected" : "Not Protected";
+                BackupBadgeBrush = protection.IsProtected ? "#059669" : "#D97706";
+                IsBackupHealthy = protection.IsProtected;
+                BackupReminderWarning = protection.WarningMessage;
+                ShowBackupReminderBanner = protection.ShouldShowStartupReminder || protection.IsLiveDataInCloudSyncFolder;
+            }
+            else if (_autoBackupService != null)
             {
                 var status = _autoBackupService.GetStatus();
                 if (status.LastSuccessfulBackupUtc == null)

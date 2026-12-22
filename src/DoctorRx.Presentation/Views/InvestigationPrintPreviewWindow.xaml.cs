@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -7,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using DoctorRx.Application.DTOs;
+using DoctorRx.Application.Interfaces;
 using DoctorRx.Presentation.Printing;
 using Microsoft.Win32;
 using Serilog;
@@ -18,6 +20,11 @@ public partial class InvestigationPrintPreviewWindow : Window
     private double _currentZoom = 1.0;
     private readonly InvestigationRequestDetailDto? _request;
     private readonly IPrintManager _printManager;
+    private readonly IAppPreferencesService? _preferencesService;
+    private readonly IBrandingImageService? _brandingImageService;
+    private readonly IDoctorService? _doctorService;
+    private byte[]? _logoBytes;
+    private byte[]? _signatureBytes;
     private FixedDocument? _currentDocument;
     private Border _firstPageContainer = new() { Width = A4Width, Height = A4Height };
 
@@ -30,15 +37,25 @@ public partial class InvestigationPrintPreviewWindow : Window
     public Border PaperContainerElement => _firstPageContainer;
     public int PageCount => _currentDocument?.Pages.Count ?? 0;
 
-    public InvestigationPrintPreviewWindow(InvestigationRequestDetailDto? request, Window? owner = null, IPrintManager? printManager = null)
+    public InvestigationPrintPreviewWindow(
+        InvestigationRequestDetailDto? request,
+        Window? owner = null,
+        IPrintManager? printManager = null,
+        IAppPreferencesService? preferencesService = null,
+        IBrandingImageService? brandingImageService = null,
+        IDoctorService? doctorService = null)
     {
         InitializeComponent();
         _request = request;
         _printManager = printManager ?? new PrintManager();
+        _preferencesService = preferencesService;
+        _brandingImageService = brandingImageService;
+        _doctorService = doctorService;
 
         ConfigureOwner(owner);
+        ApplySavedPreferences();
         PopulatePrinters();
-        RebuildDocument();
+        LoadBrandingImagesAndBuild();
 
         Loaded += (_, _) => FitWidth();
         KeyDown += (_, e) =>
@@ -74,23 +91,107 @@ public partial class InvestigationPrintPreviewWindow : Window
         }
     }
 
+    private void ApplySavedPreferences()
+    {
+        var prefs = _preferencesService?.GetPreferences();
+        if (prefs == null) return;
+
+        if (PaperSizeSelector != null)
+        {
+            PaperSizeSelector.SelectedIndex = prefs.PaperKind switch
+            {
+                PreferredPaperKind.A5 => 1,
+                PreferredPaperKind.Custom => 2,
+                _ => 0
+            };
+        }
+
+        if (CustomWidthMmBox != null) CustomWidthMmBox.Text = prefs.CustomWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
+        if (CustomHeightMmBox != null) CustomHeightMmBox.Text = prefs.CustomHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+        if (CustomSizePanel != null)
+        {
+            CustomSizePanel.Visibility = prefs.PaperKind == PreferredPaperKind.Custom ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (MarginsSelector != null)
+        {
+            MarginsSelector.SelectedIndex = prefs.MarginPreset switch
+            {
+                PreferredMarginPreset.Narrow => 1,
+                PreferredMarginPreset.Wide => 2,
+                _ => 0
+            };
+        }
+
+        if (CopiesSelector != null)
+        {
+            CopiesSelector.SelectedIndex = Math.Clamp(prefs.DefaultCopies - 1, 0, CopiesSelector.Items.Count - 1);
+        }
+    }
+
+    private async void LoadBrandingImagesAndBuild()
+    {
+        if (_request != null && _brandingImageService != null && _doctorService != null)
+        {
+            try
+            {
+                var doc = await _doctorService.GetActiveDoctorAsync();
+                if (doc?.LogoImageId != null)
+                    _logoBytes = await _brandingImageService.GetImageBytesAsync(doc.LogoImageId.Value);
+                if (doc?.SignatureImageId != null)
+                    _signatureBytes = await _brandingImageService.GetImageBytesAsync(doc.SignatureImageId.Value);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not load branding images for investigation preview.");
+            }
+        }
+
+        RebuildDocument();
+        FitWidth();
+    }
+
     private void PopulatePrinters()
     {
         if (PrinterSelector == null) return;
         PrinterSelector.Items.Clear();
         PrinterSelector.Items.Add(new ComboBoxItem { Content = "System Print Dialog...", Tag = string.Empty });
 
+        var available = _printManager.GetAvailablePrinters();
         var defaultPrinter = _printManager.GetDefaultPrinterName();
-        int selectedIdx = 0;
+        var preferredPrinter = _preferencesService?.GetPreferences().DefaultPrinterName;
 
-        foreach (var printer in _printManager.GetAvailablePrinters())
+        int selectedIdx = 0;
+        int defaultIdx = 0;
+        bool preferredFound = string.IsNullOrWhiteSpace(preferredPrinter);
+
+        foreach (var printer in available)
         {
             int idx = PrinterSelector.Items.Count;
             PrinterSelector.Items.Add(new ComboBoxItem { Content = printer, Tag = printer });
             if (!string.IsNullOrEmpty(defaultPrinter) && string.Equals(printer, defaultPrinter, StringComparison.OrdinalIgnoreCase))
             {
-                selectedIdx = idx;
+                defaultIdx = idx;
             }
+            if (!string.IsNullOrWhiteSpace(preferredPrinter) && string.Equals(printer, preferredPrinter, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedIdx = idx;
+                preferredFound = true;
+            }
+        }
+
+        if (!preferredFound)
+        {
+            selectedIdx = defaultIdx;
+            if (PrinterFallbackBanner != null && PrinterFallbackText != null)
+            {
+                PrinterFallbackText.Text = $"Saved printer '{preferredPrinter}' is not available. Falling back to {(string.IsNullOrEmpty(defaultPrinter) ? "system print dialog" : $"Windows default printer '{defaultPrinter}'")}.";
+                PrinterFallbackBanner.Visibility = Visibility.Visible;
+            }
+        }
+        else if (selectedIdx == 0 && defaultIdx > 0)
+        {
+            selectedIdx = defaultIdx;
         }
 
         PrinterSelector.SelectedIndex = selectedIdx;
@@ -166,7 +267,7 @@ public partial class InvestigationPrintPreviewWindow : Window
             return;
         }
 
-        _currentDocument = InvestigationDocumentBuilder.Build(_request, paperSize, margins);
+        _currentDocument = InvestigationDocumentBuilder.Build(_request, paperSize, margins, _logoBytes, _signatureBytes);
 
         for (int i = 0; i < _currentDocument.Pages.Count; i++)
         {
@@ -260,7 +361,7 @@ public partial class InvestigationPrintPreviewWindow : Window
 
         var paperSize = GetSelectedPaperSize();
         var margins = GetSelectedMargins();
-        var doc = InvestigationDocumentBuilder.Build(_request, paperSize, margins);
+        var doc = InvestigationDocumentBuilder.Build(_request, paperSize, margins, _logoBytes, _signatureBytes);
         var options = new PrintOptions(
             PaperSize: paperSize,
             Margins: margins,
@@ -312,7 +413,7 @@ public partial class InvestigationPrintPreviewWindow : Window
 
             var paperSize = GetSelectedPaperSize();
             var margins = GetSelectedMargins();
-            var doc = InvestigationDocumentBuilder.Build(_request, paperSize, margins);
+            var doc = InvestigationDocumentBuilder.Build(_request, paperSize, margins, _logoBytes, _signatureBytes);
             var progress = new Progress<int>(p => PdfProgressBar.Value = p);
 
             await ImagePdfWriter.ExportFixedDocumentToPdfAsync(

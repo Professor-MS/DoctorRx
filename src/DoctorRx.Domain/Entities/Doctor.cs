@@ -24,6 +24,8 @@ public class Doctor : AuditableEntity
     public string? ClinicPhone { get; set; }
     public string? HeaderText { get; set; }
     public string? FooterText { get; set; }
+    public int? LogoImageId { get; set; }
+    public int? SignatureImageId { get; set; }
     public bool IsActive { get; set; } = true;
 
     // Navigation properties
@@ -43,7 +45,9 @@ public class Doctor : AuditableEntity
             HeaderText,
             FooterText,
             TitlePrefix,
-            RegistrationLabel
+            RegistrationLabel,
+            LogoImageId,
+            SignatureImageId
         );
     }
 }

@@ -71,6 +71,9 @@ namespace DoctorRx.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("LogoImageId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -96,6 +99,9 @@ namespace DoctorRx.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SignatureImageId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Specialization")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -119,6 +125,48 @@ namespace DoctorRx.Infrastructure.Migrations
                         .HasFilter("IsActive = 1");
 
                     b.ToTable("Doctors", (string)null);
+                });
+
+            modelBuilder.Entity("DoctorRx.Domain.Entities.DoctorBrandingImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("HeightPx")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("ImageBytes")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<int>("ImageKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WidthPx")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorId", "ImageKind", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("IX_DoctorBrandingImages_Doctor_Kind_Version");
+
+                    b.ToTable("DoctorBrandingImages", (string)null);
                 });
 
             modelBuilder.Entity("DoctorRx.Domain.Entities.Draft", b =>
@@ -253,9 +301,6 @@ namespace DoctorRx.Infrastructure.Migrations
                     b.Property<DateTime?>("CancelledAtUtc")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsSealed")
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("ClinicalNotes")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -269,6 +314,9 @@ namespace DoctorRx.Infrastructure.Migrations
                     b.Property<string>("Instructions")
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsSealed")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("PatientId")
                         .HasColumnType("INTEGER");
@@ -827,6 +875,17 @@ namespace DoctorRx.Infrastructure.Migrations
                     b.ToTable("PrescriptionSearchTokens", (string)null);
                 });
 
+            modelBuilder.Entity("DoctorRx.Domain.Entities.DoctorBrandingImage", b =>
+                {
+                    b.HasOne("DoctorRx.Domain.Entities.Doctor", "Doctor")
+                        .WithMany()
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Doctor");
+                });
+
             modelBuilder.Entity("DoctorRx.Domain.Entities.Draft", b =>
                 {
                     b.HasOne("DoctorRx.Domain.Entities.Patient", "Patient")
@@ -938,6 +997,10 @@ namespace DoctorRx.Infrastructure.Migrations
                                 .HasColumnType("TEXT")
                                 .HasColumnName("Doctor_HeaderText");
 
+                            b1.Property<int?>("LogoImageId")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("Doctor_LogoImageId");
+
                             b1.Property<string>("Name")
                                 .IsRequired()
                                 .HasMaxLength(150)
@@ -968,6 +1031,10 @@ namespace DoctorRx.Infrastructure.Migrations
                                 .HasMaxLength(50)
                                 .HasColumnType("TEXT")
                                 .HasColumnName("Doctor_RegistrationNumber");
+
+                            b1.Property<int?>("SignatureImageId")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("Doctor_SignatureImageId");
 
                             b1.Property<string>("Specialization")
                                 .IsRequired()

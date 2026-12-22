@@ -50,6 +50,25 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Backup Protection Reminder Banner (Non-blocking, Snoozable 7 days) -->
+            <Border Visibility="{Binding ShowBackupReminderBanner, Converter={StaticResource BoolToVisConverter}}"
+                    Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,16">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Backup Protection Warning" FontWeight="Bold" Foreground="#991B1B" />
+                        <TextBlock Text="{Binding BackupReminderWarning}" Foreground="#7F1D1D" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Configure Backup" Command="{Binding NavigateToDataSettingsCommand}" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,0,8,0" />
+                        <Button Content="Snooze 7 days" Command="{Binding SnoozeBackupReminderCommand}" Style="{StaticResource SecondaryButton}" Padding="10,5" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Active Drafts Recovery Banner -->
             <Border Visibility="{Binding HasActiveDrafts, Converter={StaticResource BoolToVisConverter}}"
                     Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,20">

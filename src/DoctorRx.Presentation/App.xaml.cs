@@ -124,6 +124,8 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<IPrintPreviewLauncher, PrintPreviewLauncher>();
                     services.AddSingleton<IInvestigationPrintLauncher, InvestigationPrintLauncher>();
                     services.AddSingleton<IPrescriptionPdfExporter, PrescriptionPdfExporter>();
+                    services.AddSingleton<IBrandingImageService, BrandingImageService>();
+                    services.AddSingleton<Printing.IPrintManager, Printing.PrintManager>();
 
                     // Register ViewModels
                     services.AddSingleton<MainWindowViewModel>();
@@ -135,6 +137,7 @@ public partial class App : System.Windows.Application
                     services.AddTransient<InvestigationsViewModel>();
                     services.AddTransient<SettingsViewModel>();
                     services.AddTransient<PrescriptionDetailViewModel>();
+                    services.AddTransient<FirstRunWizardViewModel>();
 
                     // Register Windows
                     services.AddSingleton<MainWindow>();
@@ -150,6 +153,23 @@ public partial class App : System.Windows.Application
                 await dbInitializer.InitializeAsync();
             }
             Serilog.Log.Information("Startup Step 2: Database initialized successfully.");
+
+            // Check if this is a fresh database (no active doctor profile yet) -> launch First-Run Wizard
+            using (var scope = _host.Services.CreateScope())
+            {
+                var doctorService = scope.ServiceProvider.GetRequiredService<IDoctorService>();
+                var activeDoctor = await doctorService.GetActiveDoctorAsync();
+                if (activeDoctor == null)
+                {
+                    var wizardVm = _host.Services.GetRequiredService<FirstRunWizardViewModel>();
+                    var wizardWindow = new Views.FirstRunWizardWindow(wizardVm);
+                    if (wizardWindow.ShowDialog() != true)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                }
+            }
 
             Serilog.Log.Information("Startup Step 3: Resolving MainWindow from DI container...");
             var mainWindow = _host.Services.GetRequiredService<MainWindow>();

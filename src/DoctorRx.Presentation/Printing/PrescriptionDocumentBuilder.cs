@@ -30,7 +30,12 @@ public static class PrescriptionDocumentBuilder
     private static readonly SolidColorBrush BackgroundLightBrush = CreateFrozenBrush(0xF8, 0xFA, 0xFC);
     private static readonly SolidColorBrush ObservationsBackgroundBrush = CreateFrozenBrush(0xFA, 0xFA, 0xFA);
 
-    public static FixedDocument Build(PrescriptionDetailDto prescription, PrintPaperSize? paperSize = null, Thickness? margins = null)
+    public static FixedDocument Build(
+        PrescriptionDetailDto prescription,
+        PrintPaperSize? paperSize = null,
+        Thickness? margins = null,
+        byte[]? logoBytes = null,
+        byte[]? signatureBytes = null)
     {
         if (prescription == null) throw new ArgumentNullException(nameof(prescription));
 
@@ -46,7 +51,7 @@ public static class PrescriptionDocumentBuilder
 
         var pageFooterRunList = new List<Run>();
         var blocksToPlace = CreateContentBlocks(prescription, contentWidth);
-        var signatureBlock = CreateSignatureBlock(contentWidth);
+        var signatureBlock = CreateSignatureBlock(contentWidth, signatureBytes);
 
         int currentPageIndex = 0;
         StackPanel currentContentPanel = null!;
@@ -74,7 +79,7 @@ public static class PrescriptionDocumentBuilder
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var header = (FrameworkElement)(isFirst
-                ? CreateFirstPageHeader(prescription, contentWidth)
+                ? CreateFirstPageHeader(prescription, contentWidth, logoBytes)
                 : CreateContinuationHeader(prescription, contentWidth));
             header.Measure(new Size(contentWidth, double.PositiveInfinity));
             Grid.SetRow(header, 0);
@@ -149,7 +154,7 @@ public static class PrescriptionDocumentBuilder
         return doc;
     }
 
-    private static UIElement CreateFirstPageHeader(PrescriptionDetailDto prescription, double width)
+    private static UIElement CreateFirstPageHeader(PrescriptionDetailDto prescription, double width, byte[]? logoBytes)
     {
         var border = new Border
         {
@@ -165,10 +170,31 @@ public static class PrescriptionDocumentBuilder
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var topGrid = new Grid();
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        if (logoBytes != null && logoBytes.Length > 0)
+        {
+            var logoImg = CreateBitmapImage(logoBytes);
+            if (logoImg != null)
+            {
+                var logoControl = new Image
+                {
+                    Source = logoImg,
+                    MaxWidth = 76,
+                    MaxHeight = 58,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(0, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                Grid.SetColumn(logoControl, 0);
+                topGrid.Children.Add(logoControl);
+            }
+        }
+
         var docPanel = new StackPanel();
+        Grid.SetColumn(docPanel, 1);
         docPanel.Children.Add(new TextBlock
         {
             Text = prescription.DoctorSnapshot?.ClinicName ?? "Medical Clinic",
@@ -234,7 +260,7 @@ public static class PrescriptionDocumentBuilder
             Foreground = SlateMediumBrush,
             Margin = new Thickness(0, 2, 0, 0)
         });
-        Grid.SetColumn(rxMetaPanel, 1);
+        Grid.SetColumn(rxMetaPanel, 2);
         topGrid.Children.Add(rxMetaPanel);
 
         Grid.SetRow(topGrid, 0);
@@ -765,7 +791,7 @@ public static class PrescriptionDocumentBuilder
         return result;
     }
 
-    private static UIElement CreateSignatureBlock(double width)
+    private static UIElement CreateSignatureBlock(double width, byte[]? signatureBytes)
     {
         var grid = new Grid
         {
@@ -776,6 +802,23 @@ public static class PrescriptionDocumentBuilder
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
 
         var sigPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        if (signatureBytes != null && signatureBytes.Length > 0)
+        {
+            var sigImg = CreateBitmapImage(signatureBytes);
+            if (sigImg != null)
+            {
+                sigPanel.Children.Add(new Image
+                {
+                    Source = sigImg,
+                    MaxWidth = 140,
+                    MaxHeight = 46,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 4)
+                });
+            }
+        }
+
         sigPanel.Children.Add(new Line
         {
             X1 = 0,
@@ -796,5 +839,24 @@ public static class PrescriptionDocumentBuilder
         grid.Children.Add(sigPanel);
 
         return grid;
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage? CreateBitmapImage(byte[] bytes)
+    {
+        try
+        {
+            var img = new System.Windows.Media.Imaging.BitmapImage();
+            using var ms = new System.IO.MemoryStream(bytes);
+            img.BeginInit();
+            img.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            img.StreamSource = ms;
+            img.EndInit();
+            img.Freeze();
+            return img;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

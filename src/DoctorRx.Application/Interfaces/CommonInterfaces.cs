@@ -34,6 +34,13 @@ public interface IDoctorService
     Task<Result<DoctorDto>> SwitchActiveDoctorAsync(int doctorId, CancellationToken cancellationToken = default);
 }
 
+public interface IBrandingImageService
+{
+    Task<Result<int>> SaveDoctorImageAsync(int doctorId, DoctorRx.Domain.Entities.BrandingImageKind kind, byte[] rawBytes, string fileName, CancellationToken cancellationToken = default);
+    Task<Result> ClearDoctorImageAsync(int doctorId, DoctorRx.Domain.Entities.BrandingImageKind kind, CancellationToken cancellationToken = default);
+    Task<byte[]?> GetImageBytesAsync(int imageId, CancellationToken cancellationToken = default);
+}
+
 public interface IDashboardService
 {
     Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken = default);

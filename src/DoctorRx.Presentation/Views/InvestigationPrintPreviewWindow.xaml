@@ -17,6 +17,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -110,8 +111,13 @@
             </Grid>
         </Border>
 
+        <!-- Saved Printer Missing Notice Banner -->
+        <Border x:Name="PrinterFallbackBanner" Grid.Row="1" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="0,0,0,1" Padding="14,6" Visibility="Collapsed">
+            <TextBlock x:Name="PrinterFallbackText" FontSize="{StaticResource FontSizeCaption}" Foreground="#92400E" TextWrapping="Wrap" />
+        </Border>
+
         <!-- PDF Export Progress Bar -->
-        <Border x:Name="PdfProgressPanel" Grid.Row="1" Background="#F0FDF4" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" Padding="14,6" Visibility="Collapsed">
+        <Border x:Name="PdfProgressPanel" Grid.Row="2" Background="#F0FDF4" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" Padding="14,6" Visibility="Collapsed">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="PdfProgressText" Text="Exporting PDF..." FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
                 <ProgressBar x:Name="PdfProgressBar" Width="220" Height="10" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center" />
@@ -119,7 +125,7 @@
         </Border>
 
         <!-- ================= DOCUMENT VIEWPORT ================= -->
-        <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="2" 
+        <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="3" 
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                       Padding="24,20" Background="#475569">
             <StackPanel x:Name="PagesHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top">

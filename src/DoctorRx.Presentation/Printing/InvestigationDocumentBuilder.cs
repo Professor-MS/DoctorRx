@@ -28,7 +28,12 @@ public static class InvestigationDocumentBuilder
     private static readonly SolidColorBrush SlateBorderBrush = CreateFrozenBrush(0xE2, 0xE8, 0xF0);
     private static readonly SolidColorBrush BackgroundLightBrush = CreateFrozenBrush(0xF8, 0xFA, 0xFC);
 
-    public static FixedDocument Build(InvestigationRequestDetailDto request, PrintPaperSize? paperSize = null, Thickness? margins = null)
+    public static FixedDocument Build(
+        InvestigationRequestDetailDto request,
+        PrintPaperSize? paperSize = null,
+        Thickness? margins = null,
+        byte[]? logoBytes = null,
+        byte[]? signatureBytes = null)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
 
@@ -44,7 +49,7 @@ public static class InvestigationDocumentBuilder
 
         var pageFooterRunList = new List<Run>();
         var blocksToPlace = CreateContentBlocks(request, contentWidth);
-        var signatureBlock = CreateSignatureBlock(contentWidth);
+        var signatureBlock = CreateSignatureBlock(contentWidth, signatureBytes);
 
         int currentPageIndex = 0;
         StackPanel currentContentPanel = null!;
@@ -72,7 +77,7 @@ public static class InvestigationDocumentBuilder
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var header = (FrameworkElement)(isFirst
-                ? CreateFirstPageHeader(request, contentWidth)
+                ? CreateFirstPageHeader(request, contentWidth, logoBytes)
                 : CreateContinuationHeader(request, contentWidth));
             header.Measure(new Size(contentWidth, double.PositiveInfinity));
             Grid.SetRow(header, 0);
@@ -146,7 +151,7 @@ public static class InvestigationDocumentBuilder
         return doc;
     }
 
-    private static UIElement CreateFirstPageHeader(InvestigationRequestDetailDto request, double width)
+    private static UIElement CreateFirstPageHeader(InvestigationRequestDetailDto request, double width, byte[]? logoBytes)
     {
         var border = new Border
         {
@@ -162,10 +167,31 @@ public static class InvestigationDocumentBuilder
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var topGrid = new Grid();
+        topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        if (logoBytes != null && logoBytes.Length > 0)
+        {
+            var logoImg = CreateBitmapImage(logoBytes);
+            if (logoImg != null)
+            {
+                var logoControl = new Image
+                {
+                    Source = logoImg,
+                    MaxWidth = 76,
+                    MaxHeight = 58,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(0, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                Grid.SetColumn(logoControl, 0);
+                topGrid.Children.Add(logoControl);
+            }
+        }
+
         var docPanel = new StackPanel();
+        Grid.SetColumn(docPanel, 1);
         docPanel.Children.Add(new TextBlock
         {
             Text = request.ClinicName ?? "Medical Clinic",
@@ -228,7 +254,7 @@ public static class InvestigationDocumentBuilder
             Foreground = SlateMediumBrush,
             Margin = new Thickness(0, 2, 0, 0)
         });
-        Grid.SetColumn(reqMetaPanel, 1);
+        Grid.SetColumn(reqMetaPanel, 2);
         topGrid.Children.Add(reqMetaPanel);
 
         Grid.SetRow(topGrid, 0);
@@ -584,7 +610,7 @@ public static class InvestigationDocumentBuilder
         return blocks;
     }
 
-    private static UIElement CreateSignatureBlock(double width)
+    private static UIElement CreateSignatureBlock(double width, byte[]? signatureBytes)
     {
         var grid = new Grid
         {
@@ -595,6 +621,23 @@ public static class InvestigationDocumentBuilder
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
 
         var sigPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        if (signatureBytes != null && signatureBytes.Length > 0)
+        {
+            var sigImg = CreateBitmapImage(signatureBytes);
+            if (sigImg != null)
+            {
+                sigPanel.Children.Add(new Image
+                {
+                    Source = sigImg,
+                    MaxWidth = 140,
+                    MaxHeight = 46,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 4)
+                });
+            }
+        }
+
         sigPanel.Children.Add(new Line
         {
             X1 = 0,
@@ -615,5 +658,24 @@ public static class InvestigationDocumentBuilder
         grid.Children.Add(sigPanel);
 
         return grid;
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage? CreateBitmapImage(byte[] bytes)
+    {
+        try
+        {
+            var img = new System.Windows.Media.Imaging.BitmapImage();
+            using var ms = new System.IO.MemoryStream(bytes);
+            img.BeginInit();
+            img.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            img.StreamSource = ms;
+            img.EndInit();
+            img.Freeze();
+            return img;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

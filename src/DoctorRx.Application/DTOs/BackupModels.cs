@@ -39,3 +39,14 @@ public record BackupMetadataDto(
     bool IsVerified,
     BackupManifest? Manifest
 );
+
+public record BackupContentSummary(
+    bool IsValid,
+    string? ErrorMessage,
+    string? DoctorName,
+    string? ClinicName,
+    int PatientCount,
+    int PrescriptionCount,
+    DateTime CreatedAtUtc,
+    string AppVersion
+);
