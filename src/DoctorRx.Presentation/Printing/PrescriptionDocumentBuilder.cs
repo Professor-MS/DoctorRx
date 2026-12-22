@@ -13,7 +13,7 @@ namespace DoctorRx.Presentation.Printing;
 
 public static class PrescriptionDocumentBuilder
 {
-    private static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx.Presentation;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
+    private static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
     private static readonly SolidColorBrush PrimaryTealDarkBrush = new(Color.FromRgb(0x0F, 0x76, 0x6E));
     private static readonly SolidColorBrush PrimaryTealUltraLightBrush = new(Color.FromRgb(0xCC, 0xFB, 0xF1));
     private static readonly SolidColorBrush SlateDarkestBrush = new(Color.FromRgb(0x0F, 0x17, 0x2A));

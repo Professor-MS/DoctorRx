@@ -50,15 +50,15 @@ public static class StaTestRunner
 
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
-                    Source = new Uri("/DoctorRx.Presentation;component/Theme/Colors.xaml", UriKind.RelativeOrAbsolute)
+                    Source = new Uri("/DoctorRx;component/Theme/Colors.xaml", UriKind.RelativeOrAbsolute)
                 });
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
-                    Source = new Uri("/DoctorRx.Presentation;component/Theme/Icons.xaml", UriKind.RelativeOrAbsolute)
+                    Source = new Uri("/DoctorRx;component/Theme/Icons.xaml", UriKind.RelativeOrAbsolute)
                 });
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary
                 {
-                    Source = new Uri("/DoctorRx.Presentation;component/Theme/Styles.xaml", UriKind.RelativeOrAbsolute)
+                    Source = new Uri("/DoctorRx;component/Theme/Styles.xaml", UriKind.RelativeOrAbsolute)
                 });
 
                 app.Resources.Add("BoolToVisConverter", new BooleanToVisibilityConverter());
