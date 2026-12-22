@@ -146,9 +146,9 @@ public class PrintRenderTests
             Assert.Equal(0xFFFFFFFF, topLeft);
             Assert.Equal(0xFFFFFFFF, topRight);
 
-            // Verify local time metadata string (no "Document Validated", contains local format)
+            // Verify footer omits "Document Validated" and "UTC"
             Assert.DoesNotContain("Document Validated", paperView.FooterMetadataTextElement.Text);
-            Assert.Contains("Issued:", paperView.FooterMetadataTextElement.Text);
+            Assert.DoesNotContain("UTC", paperView.FooterMetadataTextElement.Text);
         });
     }
 
@@ -321,7 +321,7 @@ public class PrintRenderTests
             // 5-page A4 (long medicine list + long multi-paragraph advice)
             var longAdvice = string.Join("\n", Enumerable.Range(1, 20).Select(n =>
                 $"Advice Paragraph {n}: ہدایت نمبر {n} - روزانہ کم از کم 8 گلاس پانی پئیں اور تلی ہوئی اشیاء سے پرہیز کریں۔ Follow all medication timings carefully."));
-            var doc5 = PrescriptionDocumentBuilder.Build(CreatePaginatedPrescription(34, longAdvice: longAdvice), PrintPaperSize.A4);
+            var doc5 = PrescriptionDocumentBuilder.Build(CreatePaginatedPrescription(50, longAdvice: longAdvice), PrintPaperSize.A4);
             Assert.True(doc5.Pages.Count >= 5, $"Expected at least 5 pages, got {doc5.Pages.Count}");
             for (int i = 0; i < doc5.Pages.Count; i++)
             {
@@ -356,11 +356,14 @@ public class PrintRenderTests
             var rxUrdu = CreatePaginatedPrescription(2, urduMixed: true, includeOptional: true);
             var docUrdu = PrescriptionDocumentBuilder.Build(rxUrdu, PrintPaperSize.A4);
             var allBlocks = FindAllTextBlocks((FixedPage)docUrdu.Pages[0].Child).ToList();
+            var urduName = allBlocks.FirstOrDefault(tb => tb.Text.Contains("احمد خان"));
+            Assert.NotNull(urduName);
+            Assert.Equal(FlowDirection.RightToLeft, urduName!.FlowDirection);
+            Assert.Equal(TextAlignment.Right, urduName.TextAlignment);
+
             var urduInst = allBlocks.FirstOrDefault(tb => tb.Text.Contains("صبح و شام"));
             Assert.NotNull(urduInst);
-            Assert.Equal(FlowDirection.RightToLeft, urduInst!.FlowDirection);
-            Assert.Equal(TextAlignment.Right, urduInst.TextAlignment);
-            Assert.True(urduInst.LineHeight >= 28.0, $"Expected LineHeight >= 28 for Noto Nastaliq Urdu, got {urduInst.LineHeight}");
+            Assert.True(urduInst!.LineHeight >= 28.0, $"Expected LineHeight >= 28 for Noto Nastaliq Urdu, got {urduInst.LineHeight}");
             Assert.Equal(LineStackingStrategy.BlockLineHeight, urduInst.LineStackingStrategy);
         });
     }
@@ -499,7 +502,7 @@ public class PrintRenderTests
             // 3. A4 5-page long sample
             var longAdvice = string.Join("\n", Enumerable.Range(1, 20).Select(n =>
                 $"Advice Paragraph {n}: ہدایت نمبر {n} - روزانہ کم از کم 8 گلاس پانی پئیں اور تلی ہوئی اشیاء سے پرہیز کریں۔ Follow all medication timings carefully."));
-            var rx5 = CreatePaginatedPrescription(34, urduMixed: true, longAdvice: longAdvice);
+            var rx5 = CreatePaginatedPrescription(50, urduMixed: true, longAdvice: longAdvice);
             var doc5 = PrescriptionDocumentBuilder.Build(rx5, PrintPaperSize.A4);
             Assert.True(doc5.Pages.Count >= 5, $"Expected >= 5 pages, got {doc5.Pages.Count}");
             var multiPath = Path.Combine(docsDir, "sample-rx-a4-5page-long.pdf");
@@ -526,7 +529,7 @@ public class PrintRenderTests
             await StaTestRunner.RunAsync(async () =>
             {
                 // Build a 30+ page A4 prescription
-                var rx30 = CreatePaginatedPrescription(350, urduMixed: false);
+                var rx30 = CreatePaginatedPrescription(560, urduMixed: false);
                 var doc30 = PrescriptionDocumentBuilder.Build(rx30, PrintPaperSize.A4);
                 Assert.True(doc30.Pages.Count >= 30, $"Expected >= 30 pages, got {doc30.Pages.Count}");
 

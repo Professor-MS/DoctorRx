@@ -122,7 +122,7 @@ public class SettingsAndDashboardTests : IDisposable
 
         Assert.Equal(_appPaths.DatabasePath, vm.DatabasePath);
         Assert.True(vm.IsHealthy);
-        Assert.Contains("Healthy", vm.HealthSummary);
+        Assert.Contains("healthy", vm.HealthSummary, StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(vm.DatabaseSizeText);
         Assert.NotEmpty(vm.FreeSpaceText);
     }

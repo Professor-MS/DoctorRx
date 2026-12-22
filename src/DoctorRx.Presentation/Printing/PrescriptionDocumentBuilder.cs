@@ -584,20 +584,22 @@ public static class PrescriptionDocumentBuilder
                 var instructionLine = MedicineInstructionFormatter.FormatInstructionLine(item);
                 if (!string.IsNullOrWhiteSpace(instructionLine))
                 {
+                    bool hasUrdu = ContainsAnyUrduOrArabic(instructionLine);
+                    bool startsUrdu = AutoFlowDirection.IsUrduOrArabic(instructionLine);
                     var instBlock = new TextBlock
                     {
                         Text = instructionLine,
                         FontWeight = FontWeights.Medium,
                         Foreground = SlateDarkBrush,
                         FontSize = 11.5,
-                        LineHeight = AutoFlowDirection.IsUrduOrArabic(instructionLine) ? 26 : 17,
-                        LineStackingStrategy = AutoFlowDirection.IsUrduOrArabic(instructionLine)
+                        LineHeight = hasUrdu ? 28 : 17,
+                        LineStackingStrategy = hasUrdu
                             ? LineStackingStrategy.BlockLineHeight
                             : LineStackingStrategy.MaxHeight,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 2, 0, 0)
                     };
-                    if (AutoFlowDirection.IsUrduOrArabic(instructionLine))
+                    if (startsUrdu)
                     {
                         instBlock.FlowDirection = FlowDirection.RightToLeft;
                         instBlock.TextAlignment = TextAlignment.Right;
@@ -837,5 +839,22 @@ public static class PrescriptionDocumentBuilder
         {
             return null;
         }
+    }
+
+    private static bool ContainsAnyUrduOrArabic(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        foreach (char c in text)
+        {
+            if ((c >= '\u0600' && c <= '\u06FF') ||
+                (c >= '\u0750' && c <= '\u077F') ||
+                (c >= '\u08A0' && c <= '\u08FF') ||
+                (c >= '\uFB50' && c <= '\uFDFF') ||
+                (c >= '\uFE70' && c <= '\uFEFF'))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }
