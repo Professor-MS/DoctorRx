@@ -1,34 +1,58 @@
 using System;
-using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
 using DoctorRx.Application.DTOs;
+using DoctorRx.Presentation.Printing;
+using Microsoft.Win32;
+using Serilog;
 
 namespace DoctorRx.Presentation.Views;
 
 public partial class PrintPreviewWindow : Window
 {
     private double _currentZoom = 1.0;
-    private PrescriptionDetailDto? _prescription;
+    private readonly PrescriptionDetailDto? _prescription;
+    private readonly IPrintManager _printManager;
+    private FixedDocument? _currentDocument;
+    private Border _firstPageContainer = new() { Width = A4Width, Height = A4Height };
 
-    // Standard paper sizes at 96 DPI:
-    // A4: 210mm x 297mm = 8.27in x 11.69in = 793.7 x 1122.5 WPF units
-    // A5: 148mm x 210mm = 5.83in x 8.27in = 559.4 x 793.7 WPF units
     public const double A4Width = 793.7;
     public const double A4Height = 1122.5;
     public const double A5Width = 559.4;
     public const double A5Height = 793.7;
 
     public bool IsA5Selected => PaperSizeSelector?.SelectedIndex == 1;
-    public Border PaperContainerElement => PaperContainer;
+    public Border PaperContainerElement => _firstPageContainer;
     public ComboBox PaperSizeSelectorElement => PaperSizeSelector;
+    public double CurrentZoom => _currentZoom;
+    public int PageCount => _currentDocument?.Pages.Count ?? 0;
 
-    public PrintPreviewWindow(PrescriptionDetailDto? prescription, Window? owner = null)
+    public PrintPreviewWindow(PrescriptionDetailDto? prescription, Window? owner = null, IPrintManager? printManager = null)
     {
         InitializeComponent();
         _prescription = prescription;
+        _printManager = printManager ?? new PrintManager();
 
+        ConfigureOwner(owner);
+        PopulatePrinters();
+        RebuildDocument();
+
+        Loaded += (_, _) => FitWidth();
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+            }
+        };
+    }
+
+    private void ConfigureOwner(Window? owner)
+    {
         Window? potentialOwner = owner;
         if (potentialOwner == null && System.Windows.Application.Current != null && System.Windows.Application.Current.Dispatcher.CheckAccess())
         {
@@ -41,28 +65,151 @@ public partial class PrintPreviewWindow : Window
             {
                 Owner = potentialOwner;
                 WindowStartupLocation = WindowStartupLocation.CenterOwner;
-                MaxWidth = Math.Max(700, potentialOwner.ActualWidth * 0.95);
-                MaxHeight = Math.Max(500, potentialOwner.ActualHeight * 0.95);
+                MaxWidth = Math.Max(820, potentialOwner.ActualWidth * 0.95);
+                MaxHeight = Math.Max(520, potentialOwner.ActualHeight * 0.95);
             }
             catch
             {
                 // Fallback to center screen if owner cannot be assigned
             }
         }
+    }
 
-        if (prescription != null)
+    private void PopulatePrinters()
+    {
+        if (PrinterSelector == null) return;
+        PrinterSelector.Items.Clear();
+        PrinterSelector.Items.Add(new ComboBoxItem { Content = "System Print Dialog...", Tag = string.Empty });
+
+        var defaultPrinter = _printManager.GetDefaultPrinterName();
+        int selectedIdx = 0;
+
+        foreach (var printer in _printManager.GetAvailablePrinters())
         {
-            PaperView.Populate(prescription);
+            int idx = PrinterSelector.Items.Count;
+            PrinterSelector.Items.Add(new ComboBoxItem { Content = printer, Tag = printer });
+            if (!string.IsNullOrEmpty(defaultPrinter) && string.Equals(printer, defaultPrinter, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedIdx = idx;
+            }
         }
 
-        Loaded += (s, e) => FitWidth();
-        KeyDown += (s, e) =>
+        PrinterSelector.SelectedIndex = selectedIdx;
+    }
+
+    private PrintPaperSize GetSelectedPaperSize()
+    {
+        if (PaperSizeSelector?.SelectedIndex == 1)
         {
-            if (e.Key == Key.Escape)
+            return PrintPaperSize.A5;
+        }
+        if (PaperSizeSelector?.SelectedIndex == 2)
+        {
+            if (double.TryParse(CustomWidthMmBox?.Text, out double wMm) &&
+                double.TryParse(CustomHeightMmBox?.Text, out double hMm) &&
+                wMm >= 80 && wMm <= 400 && hMm >= 100 && hMm <= 600)
             {
-                Close();
+                return PrintPaperSize.CustomMillimeters(wMm, hMm);
             }
+        }
+        return PrintPaperSize.A4;
+    }
+
+    private Thickness GetSelectedMargins()
+    {
+        return MarginsSelector?.SelectedIndex switch
+        {
+            1 => new Thickness(22, 20, 22, 20), // Narrow
+            2 => new Thickness(54, 48, 54, 48), // Wide
+            _ => PrintOptions.DefaultMargins    // Normal
         };
+    }
+
+    private int GetSelectedCopies()
+    {
+        if (CopiesSelector?.SelectedItem is ComboBoxItem item && int.TryParse(item.Content?.ToString(), out int copies))
+        {
+            return Math.Clamp(copies, 1, 99);
+        }
+        return 1;
+    }
+
+    private string? GetSelectedPrinterName()
+    {
+        if (PrinterSelector?.SelectedItem is ComboBoxItem item && item.Tag is string name && !string.IsNullOrWhiteSpace(name))
+        {
+            return name;
+        }
+        return null;
+    }
+
+    private void RebuildDocument()
+    {
+        if (PagesHostPanel == null) return;
+
+        var paperSize = GetSelectedPaperSize();
+        var margins = GetSelectedMargins();
+        PagesHostPanel.Children.Clear();
+
+        if (_prescription == null)
+        {
+            _currentDocument = null;
+            _firstPageContainer = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                Width = paperSize.WidthWpf,
+                Height = paperSize.HeightWpf
+            };
+            PagesHostPanel.Children.Add(_firstPageContainer);
+            return;
+        }
+
+        _currentDocument = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins);
+
+        for (int i = 0; i < _currentDocument.Pages.Count; i++)
+        {
+            var pageContent = _currentDocument.Pages[i];
+            var fixedPage = pageContent.Child;
+
+            var pageBorder = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                Width = paperSize.WidthWpf,
+                Height = paperSize.HeightWpf,
+                Margin = new Thickness(0, 0, 0, i < _currentDocument.Pages.Count - 1 ? 20 : 0),
+                Effect = new DropShadowEffect
+                {
+                    BlurRadius = 16,
+                    Direction = 270,
+                    ShadowDepth = 4,
+                    Opacity = 0.25,
+                    Color = Colors.Black
+                }
+            };
+
+            // Detach FixedPage from PageContent for visual preview or render via DocumentPageView
+            var pageView = new System.Windows.Controls.Primitives.DocumentPageView
+            {
+                DocumentPaginator = _currentDocument.DocumentPaginator,
+                PageNumber = i,
+                Width = paperSize.WidthWpf,
+                Height = paperSize.HeightWpf
+            };
+            pageBorder.Child = pageView;
+
+            if (i == 0)
+            {
+                _firstPageContainer = pageBorder;
+            }
+
+            PagesHostPanel.Children.Add(pageBorder);
+        }
     }
 
     private void SetZoom(double zoom)
@@ -74,42 +221,40 @@ public partial class PrintPreviewWindow : Window
 
     private void FitWidth()
     {
-        if (DocumentScrollViewer.ActualWidth > 80 && PaperContainer.Width > 0)
+        if (DocumentScrollViewer != null && DocumentScrollViewer.ActualWidth > 80 && _firstPageContainer.Width > 0)
         {
-            var targetScale = (DocumentScrollViewer.ActualWidth - 64) / PaperContainer.Width;
+            var targetScale = (DocumentScrollViewer.ActualWidth - 64) / _firstPageContainer.Width;
             SetZoom(targetScale);
         }
     }
 
     private void ZoomToFit()
     {
-        if (DocumentScrollViewer.ActualWidth > 80 && DocumentScrollViewer.ActualHeight > 80 && PaperContainer.Height > 0)
+        if (DocumentScrollViewer != null && DocumentScrollViewer.ActualWidth > 80 && DocumentScrollViewer.ActualHeight > 80 && _firstPageContainer.Height > 0)
         {
-            var scaleX = (DocumentScrollViewer.ActualWidth - 64) / PaperContainer.Width;
-            var scaleY = (DocumentScrollViewer.ActualHeight - 64) / PaperContainer.Height;
+            var scaleX = (DocumentScrollViewer.ActualWidth - 64) / _firstPageContainer.Width;
+            var scaleY = (DocumentScrollViewer.ActualHeight - 64) / _firstPageContainer.Height;
             SetZoom(Math.Min(scaleX, scaleY));
         }
     }
 
-    public double CurrentZoom => _currentZoom;
     public void TriggerFitWidth() => FitWidth();
     public void TriggerZoomToFit() => ZoomToFit();
 
-    private void OnPaperSizeChanged(object sender, SelectionChangedEventArgs e)
+    private void OnLayoutOptionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (PaperContainer == null) return;
-
-        if (IsA5Selected)
+        if (PagesHostPanel == null || DocumentScrollViewer == null) return;
+        if (CustomSizePanel != null)
         {
-            PaperContainer.Width = A5Width;
-            PaperContainer.Height = A5Height;
+            CustomSizePanel.Visibility = PaperSizeSelector?.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         }
-        else
-        {
-            PaperContainer.Width = A4Width;
-            PaperContainer.Height = A4Height;
-        }
+        RebuildDocument();
+        FitWidth();
+    }
 
+    private void OnCustomSizeChanged(object sender, RoutedEventArgs e)
+    {
+        RebuildDocument();
         FitWidth();
     }
 
@@ -121,42 +266,83 @@ public partial class PrintPreviewWindow : Window
 
     private void OnPrintClicked(object sender, RoutedEventArgs e)
     {
+        if (_prescription == null) return;
+
+        var paperSize = GetSelectedPaperSize();
+        var margins = GetSelectedMargins();
+        var doc = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins);
+        var options = new PrintOptions(
+            PaperSize: paperSize,
+            Margins: margins,
+            Copies: GetSelectedCopies(),
+            PrinterName: GetSelectedPrinterName());
+
+        while (true)
+        {
+            var result = _printManager.PrintDocument(doc, $"Prescription - {_prescription.PrescriptionNumber}", options);
+            if (result.Status == PrintResultStatus.Success || result.Status == PrintResultStatus.Cancelled)
+            {
+                break;
+            }
+
+            string friendlyMsg = $"{result.UserFriendlyMessage ?? "Printer unavailable. Please check the printer connection and try again."}\n\nReference ID: {result.ErrorReferenceId}";
+            bool retry = CustomDialogWindow.ShowRetryError(this, friendlyMsg, "Printer Unavailable");
+            if (!retry)
+            {
+                break;
+            }
+        }
+    }
+
+    private async void OnSavePdfClicked(object sender, RoutedEventArgs e)
+    {
+        if (_prescription == null) return;
+
+        var dlg = new SaveFileDialog
+        {
+            Filter = "PDF Document (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            FileName = $"{_prescription.PrescriptionNumber}.pdf",
+            Title = "Save Prescription as PDF"
+        };
+
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        string refId = $"PDF-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
         try
         {
-            var printDialog = new PrintDialog();
-            
-            // Configure explicit PrintTicket with Portrait and appropriate PageMediaSize
-            var printTicket = printDialog.PrintTicket ?? new PrintTicket();
-            printTicket.PageOrientation = PageOrientation.Portrait;
-            printTicket.PageMediaSize = IsA5Selected 
-                ? new PageMediaSize(PageMediaSizeName.ISOA5) 
-                : new PageMediaSize(PageMediaSizeName.ISOA4);
-            printDialog.PrintTicket = printTicket;
+            SavePdfButton.IsEnabled = false;
+            PrintButton.IsEnabled = false;
+            PdfProgressBar.Value = 0;
+            PdfProgressText.Text = "Rendering PDF (300 DPI)...";
+            PdfProgressPanel.Visibility = Visibility.Visible;
 
-            if (printDialog.ShowDialog() == true)
-            {
-                // Print isolated PrescriptionPaperView to ensure zoom-independent output without container drop shadow
-                var printablePage = new PrescriptionPaperView();
-                if (_prescription != null)
-                {
-                    printablePage.Populate(_prescription);
-                }
+            var paperSize = GetSelectedPaperSize();
+            var margins = GetSelectedMargins();
+            var doc = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins);
+            var progress = new Progress<int>(p => PdfProgressBar.Value = p);
 
-                double pageWidth = printDialog.PrintableAreaWidth > 0 ? printDialog.PrintableAreaWidth : (IsA5Selected ? A5Width : A4Width);
-                double pageHeight = printDialog.PrintableAreaHeight > 0 ? printDialog.PrintableAreaHeight : (IsA5Selected ? A5Height : A4Height);
+            await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+                doc,
+                dlg.FileName,
+                $"DoctorRx prescription {_prescription.PrescriptionNumber}",
+                progress);
 
-                printablePage.Width = pageWidth;
-                printablePage.Height = pageHeight;
-                printablePage.Measure(new Size(pageWidth, pageHeight));
-                printablePage.Arrange(new Rect(0, 0, pageWidth, pageHeight));
-                printablePage.UpdateLayout();
-
-                printDialog.PrintVisual(printablePage, $"Prescription - {_prescription?.PrescriptionNumber ?? "Document"}");
-            }
+            CustomDialogWindow.ShowInfo(this, "Prescription PDF saved successfully.", "PDF Saved");
         }
         catch (Exception ex)
         {
-            CustomDialogWindow.ShowError(this, $"Print failed: {ex.Message}", "Print Error");
+            Log.Error(ex, "Failed to export prescription PDF. ReferenceId: {RefId}", refId);
+            CustomDialogWindow.ShowError(this, $"Unable to save the PDF file. Please check the destination folder and try again.\n\nReference ID: {refId}", "PDF Export Failed");
+        }
+        finally
+        {
+            PdfProgressPanel.Visibility = Visibility.Collapsed;
+            SavePdfButton.IsEnabled = true;
+            PrintButton.IsEnabled = true;
         }
     }
 }

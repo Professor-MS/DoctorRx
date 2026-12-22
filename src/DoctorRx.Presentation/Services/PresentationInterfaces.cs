@@ -56,3 +56,8 @@ public interface IInvestigationPrintLauncher
 {
     void Launch(DoctorRx.Application.DTOs.InvestigationRequestDetailDto request);
 }
+
+public interface IPrescriptionPdfExporter
+{
+    System.Threading.Tasks.Task ExportAsync(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription);
+}

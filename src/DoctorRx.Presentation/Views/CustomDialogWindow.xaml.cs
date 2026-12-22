@@ -167,4 +167,14 @@ public partial class CustomDialogWindow : Window
         dialog.ShowDialog();
         return dialog.DialogBooleanResult == true;
     }
+
+    public static bool ShowRetryError(Window? owner, string message, string title = "Printer Unavailable")
+    {
+        var dialog = new CustomDialogWindow(title, message, DialogType.Confirmation, owner, primaryLabel: "Retry", secondaryLabel: "Close");
+        dialog.IconPath.Data = (Geometry)dialog.FindResource("IconWarning");
+        dialog.IconPath.Fill = (Brush)dialog.FindResource("DangerRedBrush");
+        dialog.IconBadge.Background = (Brush)dialog.FindResource("DangerRedLightBrush");
+        dialog.ShowDialog();
+        return dialog.DialogBooleanResult == true;
+    }
 }

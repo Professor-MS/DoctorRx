@@ -13,47 +13,48 @@ namespace DoctorRx.Presentation.Printing;
 
 public static class PrescriptionDocumentBuilder
 {
-    private static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
-    private static readonly SolidColorBrush PrimaryTealDarkBrush = new(Color.FromRgb(0x0F, 0x76, 0x6E));
-    private static readonly SolidColorBrush PrimaryTealUltraLightBrush = new(Color.FromRgb(0xCC, 0xFB, 0xF1));
-    private static readonly SolidColorBrush SlateDarkestBrush = new(Color.FromRgb(0x0F, 0x17, 0x2A));
-    private static readonly SolidColorBrush SlateDarkBrush = new(Color.FromRgb(0x33, 0x41, 0x55));
-    private static readonly SolidColorBrush SlateMediumBrush = new(Color.FromRgb(0x64, 0x74, 0x8B));
-    private static readonly SolidColorBrush SlateBorderBrush = new(Color.FromRgb(0xE2, 0xE8, 0xF0));
-    private static readonly SolidColorBrush BackgroundLightBrush = new(Color.FromRgb(0xF8, 0xFA, 0xFC));
-
-    public static FixedDocument Build(PrescriptionDetailDto prescription, PrintPaperSize? paperSize = null)
+    public static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly SolidColorBrush PrimaryTealDarkBrush = CreateFrozenBrush(0x0F, 0x76, 0x6E);
+    private static readonly SolidColorBrush PrimaryTealUltraLightBrush = CreateFrozenBrush(0xCC, 0xFB, 0xF1);
+    private static readonly SolidColorBrush SlateDarkestBrush = CreateFrozenBrush(0x0F, 0x17, 0x2A);
+    private static readonly SolidColorBrush SlateDarkBrush = CreateFrozenBrush(0x33, 0x41, 0x55);
+    private static readonly SolidColorBrush SlateMediumBrush = CreateFrozenBrush(0x64, 0x74, 0x8B);
+    private static readonly SolidColorBrush SlateBorderBrush = CreateFrozenBrush(0xE2, 0xE8, 0xF0);
+    private static readonly SolidColorBrush BackgroundLightBrush = CreateFrozenBrush(0xF8, 0xFA, 0xFC);
+    private static readonly SolidColorBrush ObservationsBackgroundBrush = CreateFrozenBrush(0xFA, 0xFA, 0xFA);
+
+    public static FixedDocument Build(PrescriptionDetailDto prescription, PrintPaperSize? paperSize = null, Thickness? margins = null)
+    {
+        if (prescription == null) throw new ArgumentNullException(nameof(prescription));
+
         paperSize ??= PrintPaperSize.A4;
+        var effectiveMargins = margins ?? PrintOptions.DefaultMargins;
         double pageWidth = paperSize.WidthWpf;
         double pageHeight = paperSize.HeightWpf;
-
-        // Margins: 36 WPF points
-        const double marginX = 36.0;
-        const double marginY = 32.0;
-        double contentWidth = pageWidth - (marginX * 2);
+        double contentWidth = Math.Max(120.0, pageWidth - effectiveMargins.Left - effectiveMargins.Right);
+        double bodyRootHeight = Math.Max(160.0, pageHeight - effectiveMargins.Top - effectiveMargins.Bottom);
 
         var doc = new FixedDocument();
         doc.DocumentPaginator.PageSize = new Size(pageWidth, pageHeight);
 
-        // List of pages being built
-        var pagePanels = new List<StackPanel>();
         var pageFooterRunList = new List<Run>();
-
-        // Pre-create blocks to measure and flow
         var blocksToPlace = CreateContentBlocks(prescription, contentWidth);
         var signatureBlock = CreateSignatureBlock(contentWidth);
 
-        // Footer height reservation (including margin)
-        const double footerHeight = 40.0;
-
         int currentPageIndex = 0;
-        FixedPage currentFixedPage;
-        StackPanel currentContentPanel;
+        StackPanel currentContentPanel = null!;
+        double currentAvailableBodyHeight = 0;
 
         void StartNewPage(bool isFirst)
         {
-            currentFixedPage = new FixedPage
+            var currentFixedPage = new FixedPage
             {
                 Width = pageWidth,
                 Height = pageHeight,
@@ -64,35 +65,33 @@ public static class PrescriptionDocumentBuilder
             var rootGrid = new Grid
             {
                 Width = contentWidth,
-                Height = pageHeight - (marginY * 2),
-                Margin = new Thickness(marginX, marginY, marginX, marginY)
+                Height = bodyRootHeight,
+                Margin = effectiveMargins
             };
 
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Flow Body
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer
+            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Header
-            UIElement header = isFirst
+            var header = (FrameworkElement)(isFirst
                 ? CreateFirstPageHeader(prescription, contentWidth)
-                : CreateContinuationHeader(prescription, contentWidth);
-
-            Grid.SetRow((FrameworkElement)header, 0);
+                : CreateContinuationHeader(prescription, contentWidth));
+            header.Measure(new Size(contentWidth, double.PositiveInfinity));
+            Grid.SetRow(header, 0);
             rootGrid.Children.Add(header);
 
-            // Flow Body Container
             currentContentPanel = new StackPanel();
             Grid.SetRow(currentContentPanel, 1);
             rootGrid.Children.Add(currentContentPanel);
 
-            // Footer
-            var (footerElement, pageRun) = CreateFooter(prescription, currentPageIndex + 1);
-            Grid.SetRow((FrameworkElement)footerElement, 2);
+            var (footerElement, pageRun) = CreateFooter(currentPageIndex + 1, contentWidth);
+            footerElement.Measure(new Size(contentWidth, double.PositiveInfinity));
+            Grid.SetRow(footerElement, 2);
             rootGrid.Children.Add(footerElement);
 
-            pageFooterRunList.Add(pageRun);
-            pagePanels.Add(currentContentPanel);
+            currentAvailableBodyHeight = Math.Max(60.0, bodyRootHeight - header.DesiredSize.Height - footerElement.DesiredSize.Height - 4.0);
 
+            pageFooterRunList.Add(pageRun);
             currentFixedPage.Children.Add(rootGrid);
 
             var pageContent = new PageContent();
@@ -101,22 +100,12 @@ public static class PrescriptionDocumentBuilder
             currentPageIndex++;
         }
 
-        // 1. Start Page 1
         StartNewPage(isFirst: true);
 
-        // Measure available body space on first page
-        double AvailableBodyHeight(bool isFirst)
-        {
-            double headerH = isFirst ? EstimateFirstPageHeaderHeight(prescription) : 65.0;
-            return (pageHeight - (marginY * 2)) - headerH - footerHeight;
-        }
-
         double currentBodyHeight = 0;
-        double availableHeight = AvailableBodyHeight(isFirst: true);
 
-        // Measure signature block height
         signatureBlock.Measure(new Size(contentWidth, double.PositiveInfinity));
-        double signatureBlockHeight = signatureBlock.DesiredSize.Height + 16.0;
+        double signatureBlockHeight = signatureBlock.DesiredSize.Height + 8.0;
 
         for (int i = 0; i < blocksToPlace.Count; i++)
         {
@@ -124,20 +113,12 @@ public static class PrescriptionDocumentBuilder
             block.Measure(new Size(contentWidth, double.PositiveInfinity));
             double blockHeight = block.DesiredSize.Height;
 
-            bool isLastBlock = (i == blocksToPlace.Count - 1);
-            double requiredHeight = blockHeight;
+            bool isLastBlock = i == blocksToPlace.Count - 1;
+            double requiredHeight = blockHeight + (isLastBlock ? signatureBlockHeight : 0);
 
-            // If this is the last block, make sure it stays with the signature block (never split)
-            if (isLastBlock)
+            if (currentBodyHeight + requiredHeight > currentAvailableBodyHeight && currentBodyHeight > 0)
             {
-                requiredHeight += signatureBlockHeight;
-            }
-
-            if (currentBodyHeight + requiredHeight > availableHeight && currentBodyHeight > 0)
-            {
-                // Flow to new page
                 StartNewPage(isFirst: false);
-                availableHeight = AvailableBodyHeight(isFirst: false);
                 currentBodyHeight = 0;
             }
 
@@ -145,21 +126,18 @@ public static class PrescriptionDocumentBuilder
             currentBodyHeight += blockHeight;
         }
 
-        // Place Signature Block
-        if (currentBodyHeight + signatureBlockHeight > availableHeight && currentBodyHeight > 0)
+        if (currentBodyHeight + signatureBlockHeight > currentAvailableBodyHeight && currentBodyHeight > 0)
         {
             StartNewPage(isFirst: false);
         }
         currentContentPanel.Children.Add(signatureBlock);
 
-        // Update all footer "Page X of Y" labels
         int totalPages = doc.Pages.Count;
         for (int p = 0; p < totalPages; p++)
         {
             pageFooterRunList[p].Text = $"Page {p + 1} of {totalPages}";
         }
 
-        // Force measurement and arrangement for all pages
         foreach (var pc in doc.Pages)
         {
             var page = (FixedPage)pc.Child;
@@ -186,75 +164,82 @@ public static class PrescriptionDocumentBuilder
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // Row 0: Clinic & Doctor info + Date & Rx #
         var topGrid = new Grid();
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var docPanel = new StackPanel();
-        var clinicText = new TextBlock
+        docPanel.Children.Add(new TextBlock
         {
             Text = prescription.DoctorSnapshot?.ClinicName ?? "Medical Clinic",
             FontSize = 18,
             FontWeight = FontWeights.Bold,
-            Foreground = PrimaryTealDarkBrush
-        };
-        var docName = new TextBlock
+            Foreground = PrimaryTealDarkBrush,
+            TextWrapping = TextWrapping.Wrap
+        });
+        docPanel.Children.Add(new TextBlock
         {
             Text = prescription.DoctorSnapshot?.Name ?? "Doctor",
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 2, 0, 0)
-        };
-        var docQual = new TextBlock
-        {
-            Text = prescription.DoctorSnapshot?.Qualification ?? string.Empty,
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
-        var docSpec = new TextBlock
-        {
-            Text = prescription.DoctorSnapshot?.Specialization ?? string.Empty,
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
-        var docReg = new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(prescription.DoctorSnapshot?.RegistrationNumber) ? string.Empty : $"Reg: {prescription.DoctorSnapshot.RegistrationNumber}",
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
+            Margin = new Thickness(0, 2, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
 
-        docPanel.Children.Add(clinicText);
-        docPanel.Children.Add(docName);
-        if (!string.IsNullOrWhiteSpace(docQual.Text)) docPanel.Children.Add(docQual);
-        if (!string.IsNullOrWhiteSpace(docSpec.Text)) docPanel.Children.Add(docSpec);
-        if (!string.IsNullOrWhiteSpace(docReg.Text)) docPanel.Children.Add(docReg);
+        if (!string.IsNullOrWhiteSpace(prescription.DoctorSnapshot?.Qualification))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = prescription.DoctorSnapshot.Qualification,
+                FontSize = 11,
+                Foreground = SlateMediumBrush,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(prescription.DoctorSnapshot?.Specialization))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = prescription.DoctorSnapshot.Specialization,
+                FontSize = 11,
+                Foreground = SlateMediumBrush,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(prescription.DoctorSnapshot?.RegistrationNumber))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = $"Reg: {prescription.DoctorSnapshot.RegistrationNumber}",
+                FontSize = 11,
+                Foreground = SlateMediumBrush
+            });
+        }
+
         topGrid.Children.Add(docPanel);
 
-        var rxMetaPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-        var dateText = new TextBlock
+        var rxMetaPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
+        rxMetaPanel.Children.Add(new TextBlock
         {
             Text = $"Date: {prescription.PrescriptionDate:dd MMM yyyy}",
             FontWeight = FontWeights.SemiBold,
             FontSize = 12
-        };
-        var numText = new TextBlock
+        });
+        rxMetaPanel.Children.Add(new TextBlock
         {
             Text = $"Rx # {prescription.PrescriptionNumber}",
             FontSize = 11,
             Foreground = SlateMediumBrush,
             Margin = new Thickness(0, 2, 0, 0)
-        };
-        rxMetaPanel.Children.Add(dateText);
-        rxMetaPanel.Children.Add(numText);
+        });
         Grid.SetColumn(rxMetaPanel, 1);
         topGrid.Children.Add(rxMetaPanel);
 
         Grid.SetRow(topGrid, 0);
         rootGrid.Children.Add(topGrid);
 
-        // Row 1: Patient Demographics box
         var patBorder = new Border
         {
             Background = BackgroundLightBrush,
@@ -271,9 +256,23 @@ public static class PrescriptionDocumentBuilder
         patGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         patGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
 
-        var pNamePanel = new StackPanel();
+        var pNamePanel = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
         pNamePanel.Children.Add(new TextBlock { Text = "Patient Name", FontSize = 9, Foreground = SlateMediumBrush });
-        pNamePanel.Children.Add(new TextBlock { Text = prescription.PatientSnapshot?.Name ?? "Patient", FontWeight = FontWeights.Bold, FontSize = 13 });
+        var patientNameText = new TextBlock
+        {
+            Text = prescription.PatientSnapshot?.Name ?? "Patient",
+            FontWeight = FontWeights.Bold,
+            FontSize = 13,
+            LineHeight = 24,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextWrapping = TextWrapping.Wrap
+        };
+        if (AutoFlowDirection.IsUrduOrArabic(patientNameText.Text))
+        {
+            patientNameText.FlowDirection = FlowDirection.RightToLeft;
+            patientNameText.TextAlignment = TextAlignment.Right;
+        }
+        pNamePanel.Children.Add(patientNameText);
         Grid.SetColumn(pNamePanel, 0);
         patGrid.Children.Add(pNamePanel);
 
@@ -303,12 +302,6 @@ public static class PrescriptionDocumentBuilder
         return border;
     }
 
-    private static double EstimateFirstPageHeaderHeight(PrescriptionDetailDto prescription)
-    {
-        // Clinic info + Demographics box ~ 170 WPF units
-        return 175.0;
-    }
-
     private static UIElement CreateContinuationHeader(PrescriptionDetailDto prescription, double width)
     {
         var border = new Border
@@ -324,33 +317,33 @@ public static class PrescriptionDocumentBuilder
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var leftPanel = new StackPanel { Orientation = Orientation.Horizontal };
-        leftPanel.Children.Add(new TextBlock
+        grid.Children.Add(new TextBlock
         {
             Text = $"{prescription.DoctorSnapshot?.ClinicName ?? "Clinic"} - {prescription.DoctorSnapshot?.Name ?? "Doctor"}",
             FontWeight = FontWeights.Bold,
             FontSize = 11,
-            Foreground = PrimaryTealDarkBrush
+            Foreground = PrimaryTealDarkBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
-        grid.Children.Add(leftPanel);
 
-        var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        rightPanel.Children.Add(new TextBlock
+        var rightText = new TextBlock
         {
             Text = $"Patient: {prescription.PatientSnapshot?.Name} | Rx # {prescription.PrescriptionNumber}",
             FontSize = 11,
-            Foreground = SlateDarkBrush
-        });
-        Grid.SetColumn(rightPanel, 1);
-        grid.Children.Add(rightPanel);
+            Foreground = SlateDarkBrush,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        Grid.SetColumn(rightText, 1);
+        grid.Children.Add(rightText);
 
         border.Child = grid;
         return border;
     }
 
-    private static (UIElement Footer, Run PageRun) CreateFooter(PrescriptionDetailDto prescription, int initialPage)
+    private static (FrameworkElement Footer, Run PageRun) CreateFooter(int initialPage, double width)
     {
-        var grid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0), Width = width };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -382,7 +375,7 @@ public static class PrescriptionDocumentBuilder
     {
         var blocks = new List<UIElement>();
 
-        // 1. Observations & Vitals (if not empty)
+        // 1. Observations & Vitals (omitted if empty)
         bool hasObservations = !string.IsNullOrWhiteSpace(prescription.ChiefComplaints) ||
                                !string.IsNullOrWhiteSpace(prescription.ClinicalNotes) ||
                                !string.IsNullOrWhiteSpace(prescription.BloodPressure) ||
@@ -463,7 +456,7 @@ public static class PrescriptionDocumentBuilder
         medHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         medHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var rxBadge = new Border
+        medHeaderGrid.Children.Add(new Border
         {
             Width = 24,
             Height = 24,
@@ -479,8 +472,7 @@ public static class PrescriptionDocumentBuilder
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = 11
             }
-        };
-        medHeaderGrid.Children.Add(rxBadge);
+        });
 
         var medHeadingText = new TextBlock
         {
@@ -493,15 +485,13 @@ public static class PrescriptionDocumentBuilder
         };
         Grid.SetColumn(medHeadingText, 1);
         medHeaderGrid.Children.Add(medHeadingText);
-
         blocks.Add(medHeaderGrid);
 
         // 3. Medicine Items
         if (prescription.Items != null)
         {
-            for (int i = 0; i < prescription.Items.Count; i++)
+            foreach (var item in prescription.Items)
             {
-                var item = prescription.Items[i];
                 var itemBorder = new Border
                 {
                     BorderBrush = SlateBorderBrush,
@@ -516,7 +506,6 @@ public static class PrescriptionDocumentBuilder
                 itemGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 itemGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                // Index
                 itemGrid.Children.Add(new TextBlock
                 {
                     Text = $"{item.SortOrder}.",
@@ -525,18 +514,20 @@ public static class PrescriptionDocumentBuilder
                     FontSize = 12
                 });
 
-                // Detail Panel
                 var detailPanel = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
 
-                var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
-                titlePanel.Children.Add(new TextBlock
+                var titlePanel = new WrapPanel();
+                if (!string.IsNullOrWhiteSpace(item.Form))
                 {
-                    Text = item.Form,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = PrimaryTealDarkBrush,
-                    FontSize = 12,
-                    Margin = new Thickness(0, 0, 4, 0)
-                });
+                    titlePanel.Children.Add(new TextBlock
+                    {
+                        Text = item.Form,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = PrimaryTealDarkBrush,
+                        FontSize = 12,
+                        Margin = new Thickness(0, 0, 4, 0)
+                    });
+                }
                 titlePanel.Children.Add(new TextBlock
                 {
                     Text = item.MedicineName,
@@ -568,7 +559,6 @@ public static class PrescriptionDocumentBuilder
                 }
                 detailPanel.Children.Add(titlePanel);
 
-                // Dose / frequency / route
                 var directions = $"{item.Dose} - {item.Frequency}" + (string.IsNullOrWhiteSpace(item.Route) ? "" : $" ({item.Route})");
                 detailPanel.Children.Add(new TextBlock
                 {
@@ -576,10 +566,10 @@ public static class PrescriptionDocumentBuilder
                     FontWeight = FontWeights.Medium,
                     Foreground = SlateDarkBrush,
                     FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 2, 0, 0)
                 });
 
-                // Instructions (Urdu / English support with LineHeight / LineStackingStrategy to avoid overlap)
                 if (!string.IsNullOrWhiteSpace(item.Instructions))
                 {
                     var instBlock = new TextBlock
@@ -587,7 +577,7 @@ public static class PrescriptionDocumentBuilder
                         Text = item.Instructions,
                         Foreground = PrimaryTealDarkBrush,
                         FontSize = 12,
-                        LineHeight = 24,
+                        LineHeight = 28,
                         LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 2, 0, 0)
@@ -603,7 +593,6 @@ public static class PrescriptionDocumentBuilder
                 Grid.SetColumn(detailPanel, 1);
                 itemGrid.Children.Add(detailPanel);
 
-                // Duration
                 if (!string.IsNullOrWhiteSpace(item.Duration))
                 {
                     var durBlock = new TextBlock
@@ -623,90 +612,164 @@ public static class PrescriptionDocumentBuilder
             }
         }
 
-        // 4. General Advice & Follow-Up (if not empty)
+        // 4. General Advice & Follow-Up (omitted if empty; long advice splits cleanly across pages)
         bool hasAdvice = !string.IsNullOrWhiteSpace(prescription.GeneralAdvice);
         bool hasFollowUp = prescription.FollowUpDate.HasValue || !string.IsNullOrWhiteSpace(prescription.FollowUpText);
 
-        if (hasAdvice || hasFollowUp)
+        if (hasAdvice)
         {
-            var adviceBorder = new Border
+            var paragraphs = SplitTextIntoParagraphs(prescription.GeneralAdvice!);
+            for (int pIdx = 0; pIdx < paragraphs.Count; pIdx++)
             {
-                Background = BackgroundLightBrush,
-                BorderBrush = SlateBorderBrush,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(10, 8, 10, 8),
-                Margin = new Thickness(0, 10, 0, 0),
-                Width = width
-            };
+                bool isFirstPara = pIdx == 0;
+                bool isLastPara = pIdx == paragraphs.Count - 1;
 
-            var advPanel = new StackPanel();
-
-            if (hasAdvice)
-            {
-                advPanel.Children.Add(new TextBlock
+                var adviceBorder = new Border
                 {
-                    Text = "General Advice / ہدایات:",
-                    FontWeight = FontWeights.Bold,
-                    Foreground = SlateDarkestBrush,
-                    FontSize = 11,
-                    Margin = new Thickness(0, 0, 0, 3)
-                });
+                    Background = BackgroundLightBrush,
+                    BorderBrush = SlateBorderBrush,
+                    BorderThickness = new Thickness(1, isFirstPara ? 1 : 0, 1, isLastPara && !hasFollowUp ? 1 : 0),
+                    CornerRadius = new CornerRadius(
+                        isFirstPara ? 4 : 0,
+                        isFirstPara ? 4 : 0,
+                        isLastPara && !hasFollowUp ? 4 : 0,
+                        isLastPara && !hasFollowUp ? 4 : 0),
+                    Padding = new Thickness(10, isFirstPara ? 8 : 2, 10, isLastPara ? 6 : 2),
+                    Margin = new Thickness(0, isFirstPara ? 10 : 0, 0, 0),
+                    Width = width
+                };
+
+                var advPanel = new StackPanel();
+                if (isFirstPara)
+                {
+                    advPanel.Children.Add(new TextBlock
+                    {
+                        Text = "General Advice / ہدایات:",
+                        FontWeight = FontWeights.Bold,
+                        Foreground = SlateDarkestBrush,
+                        FontSize = 11,
+                        Margin = new Thickness(0, 0, 0, 3)
+                    });
+                }
 
                 var advText = new TextBlock
                 {
-                    Text = prescription.GeneralAdvice,
+                    Text = paragraphs[pIdx],
                     FontSize = 12,
-                    LineHeight = 24,
+                    LineHeight = 28,
                     LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 6)
+                    Margin = new Thickness(0, 0, 0, 2)
                 };
-                if (AutoFlowDirection.IsUrduOrArabic(prescription.GeneralAdvice))
+                if (AutoFlowDirection.IsUrduOrArabic(paragraphs[pIdx]))
                 {
                     advText.FlowDirection = FlowDirection.RightToLeft;
                     advText.TextAlignment = TextAlignment.Right;
                 }
                 advPanel.Children.Add(advText);
-            }
 
-            if (hasFollowUp)
+                adviceBorder.Child = advPanel;
+                blocks.Add(adviceBorder);
+            }
+        }
+
+        if (hasFollowUp)
+        {
+            var fuBorder = new Border
             {
-                var fuPanel = new StackPanel { Orientation = Orientation.Horizontal };
-                fuPanel.Children.Add(new TextBlock
-                {
-                    Text = "Follow-up: ",
-                    FontWeight = FontWeights.Bold,
-                    Foreground = SlateDarkBrush,
-                    FontSize = 10
-                });
+                Background = BackgroundLightBrush,
+                BorderBrush = SlateBorderBrush,
+                BorderThickness = new Thickness(1, hasAdvice ? 0 : 1, 1, 1),
+                CornerRadius = new CornerRadius(hasAdvice ? 0 : 4, hasAdvice ? 0 : 4, 4, 4),
+                Padding = new Thickness(10, 4, 10, 8),
+                Margin = new Thickness(0, hasAdvice ? 0 : 10, 0, 0),
+                Width = width
+            };
 
-                string fuValue = prescription.FollowUpDate.HasValue
-                    ? prescription.FollowUpDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
-                    : prescription.FollowUpText!;
+            var fuPanel = new WrapPanel();
+            fuPanel.Children.Add(new TextBlock
+            {
+                Text = "Follow-up: ",
+                FontWeight = FontWeights.Bold,
+                Foreground = SlateDarkBrush,
+                FontSize = 10
+            });
 
-                fuPanel.Children.Add(new TextBlock
-                {
-                    Text = fuValue,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = PrimaryTealDarkBrush,
-                    FontSize = 10
-                });
-                advPanel.Children.Add(fuPanel);
+            string fuValue = prescription.FollowUpDate.HasValue
+                ? prescription.FollowUpDate.Value.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+                : prescription.FollowUpText!;
+
+            if (prescription.FollowUpDate.HasValue && !string.IsNullOrWhiteSpace(prescription.FollowUpText))
+            {
+                fuValue += $" ({prescription.FollowUpText})";
             }
 
-            adviceBorder.Child = advPanel;
-            blocks.Add(adviceBorder);
+            fuPanel.Children.Add(new TextBlock
+            {
+                Text = fuValue,
+                FontWeight = FontWeights.Bold,
+                Foreground = PrimaryTealDarkBrush,
+                FontSize = 10
+            });
+
+            fuBorder.Child = fuPanel;
+            blocks.Add(fuBorder);
         }
 
         return blocks;
+    }
+
+    internal static List<string> SplitTextIntoParagraphs(string text, int maxChunkChars = 280)
+    {
+        var result = new List<string>();
+        var rawLines = text.Replace("\r\n", "\n").Split('\n');
+        foreach (var rawLine in rawLines)
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line))
+            {
+                continue;
+            }
+
+            if (line.Length <= maxChunkChars)
+            {
+                result.Add(line);
+                continue;
+            }
+
+            int start = 0;
+            while (start < line.Length)
+            {
+                int remaining = line.Length - start;
+                if (remaining <= maxChunkChars)
+                {
+                    result.Add(line.Substring(start).Trim());
+                    break;
+                }
+
+                int splitAt = line.LastIndexOf(' ', start + maxChunkChars, Math.Min(maxChunkChars, start + maxChunkChars));
+                if (splitAt <= start)
+                {
+                    splitAt = start + maxChunkChars;
+                }
+                result.Add(line.Substring(start, splitAt - start).Trim());
+                start = splitAt + 1;
+            }
+        }
+
+        if (result.Count == 0)
+        {
+            result.Add(text.Trim());
+        }
+
+        return result;
     }
 
     private static UIElement CreateSignatureBlock(double width)
     {
         var grid = new Grid
         {
-            Margin = new Thickness(0, 24, 0, 0),
+            Margin = new Thickness(0, 20, 0, 0),
             Width = width
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

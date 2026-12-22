@@ -91,6 +91,8 @@
                             <TextBlock Text="Print Preview" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Content="Save as PDF" Command="{Binding SaveAsPdfCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Padding="12,7"
+                            ToolTip="Save prescription as PDF" AutomationProperties.Name="Save Prescription as PDF" />
                     <Button Content="Edit Prescription" Command="{Binding EditPrescriptionCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Padding="12,7"
                             Visibility="{Binding CanAmendOrCancel, Converter={StaticResource BoolToVisConverter}}" 
                             ToolTip="Create a corrected copy of this prescription" AutomationProperties.Name="Edit Prescription" />

@@ -622,8 +622,9 @@ public class MedicinesViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to import medicines CSV from {FilePath}", filePath);
-            _dialogService?.ShowError("Import Failed", $"An unexpected error occurred during import: {ex.Message}");
+            var refId = $"MED-IMP-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            _logger?.LogError(ex, "Failed to import medicines CSV. ReferenceId: {RefId}", refId);
+            _dialogService?.ShowError("Import Failed", $"Unable to import medicines from the selected file. Please check the file format and try again.\n\nReference ID: {refId}");
         }
         finally
         {

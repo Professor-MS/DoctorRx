@@ -950,8 +950,9 @@ public class InvestigationsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Failed to launch print preview window.");
-            _dialogService.ShowError("Print Error", $"Unable to open print preview: {ex.Message}");
+            var refId = $"INV-PRN-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            _logger?.LogError(ex, "Failed to launch print preview window. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Print Error", $"Unable to open print preview. Please try again.\n\nReference ID: {refId}");
         }
     }
 

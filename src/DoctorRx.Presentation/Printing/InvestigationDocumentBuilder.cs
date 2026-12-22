@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -13,43 +12,47 @@ namespace DoctorRx.Presentation.Printing;
 
 public static class InvestigationDocumentBuilder
 {
-    private static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
-    private static readonly SolidColorBrush PrimaryTealDarkBrush = new(Color.FromRgb(0x0F, 0x76, 0x6E));
-    private static readonly SolidColorBrush PrimaryTealUltraLightBrush = new(Color.FromRgb(0xCC, 0xFB, 0xF1));
-    private static readonly SolidColorBrush SlateDarkestBrush = new(Color.FromRgb(0x0F, 0x17, 0x2A));
-    private static readonly SolidColorBrush SlateDarkBrush = new(Color.FromRgb(0x33, 0x41, 0x55));
-    private static readonly SolidColorBrush SlateMediumBrush = new(Color.FromRgb(0x64, 0x74, 0x8B));
-    private static readonly SolidColorBrush SlateBorderBrush = new(Color.FromRgb(0xE2, 0xE8, 0xF0));
-    private static readonly SolidColorBrush BackgroundLightBrush = new(Color.FromRgb(0xF8, 0xFA, 0xFC));
-
-    public static FixedDocument Build(InvestigationRequestDetailDto request, PrintPaperSize? paperSize = null)
+    public static readonly FontFamily DefaultDocumentFont = new("pack://application:,,,/DoctorRx;component/Resources/Fonts/#Noto Nastaliq Urdu, Segoe UI, Tahoma");
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static readonly SolidColorBrush PrimaryTealDarkBrush = CreateFrozenBrush(0x0F, 0x76, 0x6E);
+    private static readonly SolidColorBrush PrimaryTealUltraLightBrush = CreateFrozenBrush(0xCC, 0xFB, 0xF1);
+    private static readonly SolidColorBrush SlateDarkestBrush = CreateFrozenBrush(0x0F, 0x17, 0x2A);
+    private static readonly SolidColorBrush SlateDarkBrush = CreateFrozenBrush(0x33, 0x41, 0x55);
+    private static readonly SolidColorBrush SlateMediumBrush = CreateFrozenBrush(0x64, 0x74, 0x8B);
+    private static readonly SolidColorBrush SlateBorderBrush = CreateFrozenBrush(0xE2, 0xE8, 0xF0);
+    private static readonly SolidColorBrush BackgroundLightBrush = CreateFrozenBrush(0xF8, 0xFA, 0xFC);
+
+    public static FixedDocument Build(InvestigationRequestDetailDto request, PrintPaperSize? paperSize = null, Thickness? margins = null)
+    {
+        if (request == null) throw new ArgumentNullException(nameof(request));
+
         paperSize ??= PrintPaperSize.A4;
+        var effectiveMargins = margins ?? PrintOptions.DefaultMargins;
         double pageWidth = paperSize.WidthWpf;
         double pageHeight = paperSize.HeightWpf;
-
-        const double marginX = 36.0;
-        const double marginY = 32.0;
-        double contentWidth = pageWidth - (marginX * 2);
+        double contentWidth = Math.Max(120.0, pageWidth - effectiveMargins.Left - effectiveMargins.Right);
+        double bodyRootHeight = Math.Max(160.0, pageHeight - effectiveMargins.Top - effectiveMargins.Bottom);
 
         var doc = new FixedDocument();
         doc.DocumentPaginator.PageSize = new Size(pageWidth, pageHeight);
 
-        var pagePanels = new List<StackPanel>();
         var pageFooterRunList = new List<Run>();
-
         var blocksToPlace = CreateContentBlocks(request, contentWidth);
         var signatureBlock = CreateSignatureBlock(contentWidth);
 
-        const double footerHeight = 40.0;
-
         int currentPageIndex = 0;
-        FixedPage currentFixedPage;
-        StackPanel currentContentPanel;
+        StackPanel currentContentPanel = null!;
+        double currentAvailableBodyHeight = 0;
 
         void StartNewPage(bool isFirst)
         {
-            currentFixedPage = new FixedPage
+            var currentFixedPage = new FixedPage
             {
                 Width = pageWidth,
                 Height = pageHeight,
@@ -60,32 +63,33 @@ public static class InvestigationDocumentBuilder
             var rootGrid = new Grid
             {
                 Width = contentWidth,
-                Height = pageHeight - (marginY * 2),
-                Margin = new Thickness(marginX, marginY, marginX, marginY)
+                Height = bodyRootHeight,
+                Margin = effectiveMargins
             };
 
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            UIElement header = isFirst
+            var header = (FrameworkElement)(isFirst
                 ? CreateFirstPageHeader(request, contentWidth)
-                : CreateContinuationHeader(request, contentWidth);
-
-            Grid.SetRow((FrameworkElement)header, 0);
+                : CreateContinuationHeader(request, contentWidth));
+            header.Measure(new Size(contentWidth, double.PositiveInfinity));
+            Grid.SetRow(header, 0);
             rootGrid.Children.Add(header);
 
             currentContentPanel = new StackPanel();
             Grid.SetRow(currentContentPanel, 1);
             rootGrid.Children.Add(currentContentPanel);
 
-            var (footerElement, pageRun) = CreateFooter(request, currentPageIndex + 1);
-            Grid.SetRow((FrameworkElement)footerElement, 2);
+            var (footerElement, pageRun) = CreateFooter(currentPageIndex + 1, contentWidth);
+            footerElement.Measure(new Size(contentWidth, double.PositiveInfinity));
+            Grid.SetRow(footerElement, 2);
             rootGrid.Children.Add(footerElement);
 
-            pageFooterRunList.Add(pageRun);
-            pagePanels.Add(currentContentPanel);
+            currentAvailableBodyHeight = Math.Max(60.0, bodyRootHeight - header.DesiredSize.Height - footerElement.DesiredSize.Height - 4.0);
 
+            pageFooterRunList.Add(pageRun);
             currentFixedPage.Children.Add(rootGrid);
 
             var pageContent = new PageContent();
@@ -96,17 +100,9 @@ public static class InvestigationDocumentBuilder
 
         StartNewPage(isFirst: true);
 
-        double AvailableBodyHeight(bool isFirst)
-        {
-            double headerH = isFirst ? 175.0 : 65.0;
-            return (pageHeight - (marginY * 2)) - headerH - footerHeight;
-        }
-
         double currentBodyHeight = 0;
-        double availableHeight = AvailableBodyHeight(isFirst: true);
-
         signatureBlock.Measure(new Size(contentWidth, double.PositiveInfinity));
-        double signatureBlockHeight = signatureBlock.DesiredSize.Height + 16.0;
+        double signatureBlockHeight = signatureBlock.DesiredSize.Height + 8.0;
 
         for (int i = 0; i < blocksToPlace.Count; i++)
         {
@@ -114,18 +110,12 @@ public static class InvestigationDocumentBuilder
             block.Measure(new Size(contentWidth, double.PositiveInfinity));
             double blockHeight = block.DesiredSize.Height;
 
-            bool isLastBlock = (i == blocksToPlace.Count - 1);
-            double requiredHeight = blockHeight;
+            bool isLastBlock = i == blocksToPlace.Count - 1;
+            double requiredHeight = blockHeight + (isLastBlock ? signatureBlockHeight : 0);
 
-            if (isLastBlock)
-            {
-                requiredHeight += signatureBlockHeight;
-            }
-
-            if (currentBodyHeight + requiredHeight > availableHeight && currentBodyHeight > 0)
+            if (currentBodyHeight + requiredHeight > currentAvailableBodyHeight && currentBodyHeight > 0)
             {
                 StartNewPage(isFirst: false);
-                availableHeight = AvailableBodyHeight(isFirst: false);
                 currentBodyHeight = 0;
             }
 
@@ -133,7 +123,7 @@ public static class InvestigationDocumentBuilder
             currentBodyHeight += blockHeight;
         }
 
-        if (currentBodyHeight + signatureBlockHeight > availableHeight && currentBodyHeight > 0)
+        if (currentBodyHeight + signatureBlockHeight > currentAvailableBodyHeight && currentBodyHeight > 0)
         {
             StartNewPage(isFirst: false);
         }
@@ -176,62 +166,68 @@ public static class InvestigationDocumentBuilder
         topGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var docPanel = new StackPanel();
-        var clinicText = new TextBlock
+        docPanel.Children.Add(new TextBlock
         {
             Text = request.ClinicName ?? "Medical Clinic",
             FontSize = 18,
             FontWeight = FontWeights.Bold,
-            Foreground = PrimaryTealDarkBrush
-        };
-        var docName = new TextBlock
+            Foreground = PrimaryTealDarkBrush,
+            TextWrapping = TextWrapping.Wrap
+        });
+        docPanel.Children.Add(new TextBlock
         {
             Text = request.DoctorName ?? "Doctor",
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 2, 0, 0)
-        };
-        var docQual = new TextBlock
-        {
-            Text = request.DoctorQualification ?? string.Empty,
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
-        var docSpec = new TextBlock
-        {
-            Text = request.DoctorSpecialization ?? string.Empty,
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
-        var docReg = new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(request.DoctorRegistration) ? string.Empty : $"Reg: {request.DoctorRegistration}",
-            FontSize = 11,
-            Foreground = SlateMediumBrush
-        };
+            Margin = new Thickness(0, 2, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        });
 
-        docPanel.Children.Add(clinicText);
-        docPanel.Children.Add(docName);
-        if (!string.IsNullOrWhiteSpace(docQual.Text)) docPanel.Children.Add(docQual);
-        if (!string.IsNullOrWhiteSpace(docSpec.Text)) docPanel.Children.Add(docSpec);
-        if (!string.IsNullOrWhiteSpace(docReg.Text)) docPanel.Children.Add(docReg);
+        if (!string.IsNullOrWhiteSpace(request.DoctorQualification))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = request.DoctorQualification,
+                FontSize = 11,
+                Foreground = SlateMediumBrush,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(request.DoctorSpecialization))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = request.DoctorSpecialization,
+                FontSize = 11,
+                Foreground = SlateMediumBrush,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(request.DoctorRegistration))
+        {
+            docPanel.Children.Add(new TextBlock
+            {
+                Text = $"Reg: {request.DoctorRegistration}",
+                FontSize = 11,
+                Foreground = SlateMediumBrush
+            });
+        }
         topGrid.Children.Add(docPanel);
 
-        var reqMetaPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-        var dateText = new TextBlock
+        var reqMetaPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
+        reqMetaPanel.Children.Add(new TextBlock
         {
             Text = $"Date: {request.RequestDate:dd MMM yyyy}",
             FontWeight = FontWeights.SemiBold,
             FontSize = 12
-        };
-        var numText = new TextBlock
+        });
+        reqMetaPanel.Children.Add(new TextBlock
         {
             Text = $"Requisition # {request.RequestNumber}",
             FontSize = 11,
             Foreground = SlateMediumBrush,
             Margin = new Thickness(0, 2, 0, 0)
-        };
-        reqMetaPanel.Children.Add(dateText);
-        reqMetaPanel.Children.Add(numText);
+        });
         Grid.SetColumn(reqMetaPanel, 1);
         topGrid.Children.Add(reqMetaPanel);
 
@@ -254,9 +250,23 @@ public static class InvestigationDocumentBuilder
         patGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         patGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
 
-        var pNamePanel = new StackPanel();
+        var pNamePanel = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
         pNamePanel.Children.Add(new TextBlock { Text = "Patient Name", FontSize = 9, Foreground = SlateMediumBrush });
-        pNamePanel.Children.Add(new TextBlock { Text = request.PatientName, FontWeight = FontWeights.Bold, FontSize = 13 });
+        var patientNameText = new TextBlock
+        {
+            Text = request.PatientName,
+            FontWeight = FontWeights.Bold,
+            FontSize = 13,
+            LineHeight = 24,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextWrapping = TextWrapping.Wrap
+        };
+        if (AutoFlowDirection.IsUrduOrArabic(patientNameText.Text))
+        {
+            patientNameText.FlowDirection = FlowDirection.RightToLeft;
+            patientNameText.TextAlignment = TextAlignment.Right;
+        }
+        pNamePanel.Children.Add(patientNameText);
         Grid.SetColumn(pNamePanel, 0);
         patGrid.Children.Add(pNamePanel);
 
@@ -301,33 +311,33 @@ public static class InvestigationDocumentBuilder
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var leftPanel = new StackPanel { Orientation = Orientation.Horizontal };
-        leftPanel.Children.Add(new TextBlock
+        grid.Children.Add(new TextBlock
         {
             Text = $"{request.ClinicName ?? "Clinic"} - {request.DoctorName ?? "Doctor"}",
             FontWeight = FontWeights.Bold,
             FontSize = 11,
-            Foreground = PrimaryTealDarkBrush
+            Foreground = PrimaryTealDarkBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
-        grid.Children.Add(leftPanel);
 
-        var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        rightPanel.Children.Add(new TextBlock
+        var rightText = new TextBlock
         {
             Text = $"Patient: {request.PatientName} | Req # {request.RequestNumber}",
             FontSize = 11,
-            Foreground = SlateDarkBrush
-        });
-        Grid.SetColumn(rightPanel, 1);
-        grid.Children.Add(rightPanel);
+            Foreground = SlateDarkBrush,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        Grid.SetColumn(rightText, 1);
+        grid.Children.Add(rightText);
 
         border.Child = grid;
         return border;
     }
 
-    private static (UIElement Footer, Run PageRun) CreateFooter(InvestigationRequestDetailDto request, int initialPage)
+    private static (FrameworkElement Footer, Run PageRun) CreateFooter(int initialPage, double width)
     {
-        var grid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0), Width = width };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -393,12 +403,11 @@ public static class InvestigationDocumentBuilder
             blocks.Add(notesBorder);
         }
 
-        // Header for Investigations
         var invHeaderGrid = new Grid { Margin = new Thickness(0, 4, 0, 8), Width = width };
         invHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         invHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var invBadge = new Border
+        invHeaderGrid.Children.Add(new Border
         {
             Width = 24,
             Height = 24,
@@ -414,8 +423,7 @@ public static class InvestigationDocumentBuilder
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = 11
             }
-        };
-        invHeaderGrid.Children.Add(invBadge);
+        });
 
         var invHeadingText = new TextBlock
         {
@@ -428,15 +436,12 @@ public static class InvestigationDocumentBuilder
         };
         Grid.SetColumn(invHeadingText, 1);
         invHeaderGrid.Children.Add(invHeadingText);
-
         blocks.Add(invHeaderGrid);
 
-        // Test items
         if (request.Items != null)
         {
-            for (int i = 0; i < request.Items.Count; i++)
+            foreach (var item in request.Items)
             {
-                var item = request.Items[i];
                 var itemBorder = new Border
                 {
                     BorderBrush = SlateBorderBrush,
@@ -460,16 +465,14 @@ public static class InvestigationDocumentBuilder
                 });
 
                 var detailPanel = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-                var namePanel = new StackPanel { Orientation = Orientation.Horizontal };
-                namePanel.Children.Add(new TextBlock
+                detailPanel.Children.Add(new TextBlock
                 {
                     Text = item.InvestigationName,
                     FontWeight = FontWeights.Bold,
                     FontSize = 13,
                     Foreground = SlateDarkestBrush,
-                    Margin = new Thickness(0, 0, 6, 0)
+                    TextWrapping = TextWrapping.Wrap
                 });
-                detailPanel.Children.Add(namePanel);
 
                 if (!string.IsNullOrWhiteSpace(item.FormattedDetails))
                 {
@@ -478,6 +481,7 @@ public static class InvestigationDocumentBuilder
                         Text = item.FormattedDetails,
                         Foreground = SlateDarkBrush,
                         FontSize = 11,
+                        TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 2, 0, 0)
                     });
                 }
@@ -489,7 +493,7 @@ public static class InvestigationDocumentBuilder
                         Text = item.SpecificInstructions,
                         Foreground = PrimaryTealDarkBrush,
                         FontSize = 12,
-                        LineHeight = 24,
+                        LineHeight = 28,
                         LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 2, 0, 0)
@@ -523,44 +527,58 @@ public static class InvestigationDocumentBuilder
 
         if (!string.IsNullOrWhiteSpace(request.Instructions))
         {
-            var instBorder = new Border
+            var paragraphs = PrescriptionDocumentBuilder.SplitTextIntoParagraphs(request.Instructions);
+            for (int pIdx = 0; pIdx < paragraphs.Count; pIdx++)
             {
-                Background = BackgroundLightBrush,
-                BorderBrush = SlateBorderBrush,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(10, 8, 10, 8),
-                Margin = new Thickness(0, 10, 0, 0),
-                Width = width
-            };
+                bool isFirstPara = pIdx == 0;
+                bool isLastPara = pIdx == paragraphs.Count - 1;
 
-            var instPanel = new StackPanel();
-            instPanel.Children.Add(new TextBlock
-            {
-                Text = "Special Patient Instructions / ضروری ہدایات:",
-                FontWeight = FontWeights.Bold,
-                Foreground = SlateDarkestBrush,
-                FontSize = 11,
-                Margin = new Thickness(0, 0, 0, 3)
-            });
+                var instBorder = new Border
+                {
+                    Background = BackgroundLightBrush,
+                    BorderBrush = SlateBorderBrush,
+                    BorderThickness = new Thickness(1, isFirstPara ? 1 : 0, 1, isLastPara ? 1 : 0),
+                    CornerRadius = new CornerRadius(
+                        isFirstPara ? 4 : 0,
+                        isFirstPara ? 4 : 0,
+                        isLastPara ? 4 : 0,
+                        isLastPara ? 4 : 0),
+                    Padding = new Thickness(10, isFirstPara ? 8 : 2, 10, isLastPara ? 8 : 2),
+                    Margin = new Thickness(0, isFirstPara ? 10 : 0, 0, 0),
+                    Width = width
+                };
 
-            var instText = new TextBlock
-            {
-                Text = request.Instructions,
-                FontSize = 12,
-                LineHeight = 24,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                TextWrapping = TextWrapping.Wrap
-            };
-            if (AutoFlowDirection.IsUrduOrArabic(request.Instructions))
-            {
-                instText.FlowDirection = FlowDirection.RightToLeft;
-                instText.TextAlignment = TextAlignment.Right;
+                var instPanel = new StackPanel();
+                if (isFirstPara)
+                {
+                    instPanel.Children.Add(new TextBlock
+                    {
+                        Text = "Special Patient Instructions / ضروری ہدایات:",
+                        FontWeight = FontWeights.Bold,
+                        Foreground = SlateDarkestBrush,
+                        FontSize = 11,
+                        Margin = new Thickness(0, 0, 0, 3)
+                    });
+                }
+
+                var instText = new TextBlock
+                {
+                    Text = paragraphs[pIdx],
+                    FontSize = 12,
+                    LineHeight = 28,
+                    LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    TextWrapping = TextWrapping.Wrap
+                };
+                if (AutoFlowDirection.IsUrduOrArabic(paragraphs[pIdx]))
+                {
+                    instText.FlowDirection = FlowDirection.RightToLeft;
+                    instText.TextAlignment = TextAlignment.Right;
+                }
+                instPanel.Children.Add(instText);
+
+                instBorder.Child = instPanel;
+                blocks.Add(instBorder);
             }
-            instPanel.Children.Add(instText);
-
-            instBorder.Child = instPanel;
-            blocks.Add(instBorder);
         }
 
         return blocks;
@@ -570,7 +588,7 @@ public static class InvestigationDocumentBuilder
     {
         var grid = new Grid
         {
-            Margin = new Thickness(0, 24, 0, 0),
+            Margin = new Thickness(0, 20, 0, 0),
             Width = width
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

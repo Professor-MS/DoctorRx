@@ -6,12 +6,31 @@ using System.IO.Compression;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace DoctorRx.Presentation.Printing;
+
+public class CapturedPagePixels
+{
+    public int PixelWidth { get; }
+    public int PixelHeight { get; }
+    public int Stride { get; }
+    public double PageWidthPoints { get; }
+    public double PageHeightPoints { get; }
+    public byte[] PbgraPixels { get; }
+
+    public CapturedPagePixels(int pixelWidth, int pixelHeight, int stride, double pageWidthPoints, double pageHeightPoints, byte[] pbgraPixels)
+    {
+        PixelWidth = pixelWidth;
+        PixelHeight = pixelHeight;
+        Stride = stride;
+        PageWidthPoints = pageWidthPoints;
+        PageHeightPoints = pageHeightPoints;
+        PbgraPixels = pbgraPixels;
+    }
+}
 
 public class PdfPageImage
 {
@@ -36,12 +55,12 @@ public static class ImagePdfWriter
     private const double StandardPdfDpi = 72.0;
 
     /// <summary>
-    /// Rasterizes a WPF Visual (e.g. a FixedPage) at the specified DPI (default 300 DPI) and returns lossless compressed RGB data.
+    /// Captures a WPF Visual at the target DPI on the UI/STA thread as raw PBGRA32 pixels.
     /// </summary>
-    public static PdfPageImage RasterizePage(Visual visual, double widthPoints, double heightPoints, double targetDpi = 300.0)
+    public static CapturedPagePixels CaptureVisual(Visual visual, double widthPoints, double heightPoints, double targetDpi = 300.0)
     {
-        int pixelWidth = (int)Math.Round((widthPoints / StandardPdfDpi) * targetDpi);
-        int pixelHeight = (int)Math.Round((heightPoints / StandardPdfDpi) * targetDpi);
+        int pixelWidth = Math.Max(1, (int)Math.Round((widthPoints / StandardPdfDpi) * targetDpi));
+        int pixelHeight = Math.Max(1, (int)Math.Round((heightPoints / StandardPdfDpi) * targetDpi));
 
         var rtb = new RenderTargetBitmap(pixelWidth, pixelHeight, targetDpi, targetDpi, PixelFormats.Pbgra32);
         rtb.Render(visual);
@@ -50,7 +69,20 @@ public static class ImagePdfWriter
         byte[] pbgra = new byte[pixelHeight * stride];
         rtb.CopyPixels(pbgra, stride, 0);
 
-        // Convert PBGRA32 to 24-bit RGB (lossless with white background)
+        return new CapturedPagePixels(pixelWidth, pixelHeight, stride, widthPoints, heightPoints, pbgra);
+    }
+
+    /// <summary>
+    /// Converts raw PBGRA32 pixels to 24-bit RGB and compresses losslessly with ZLib (FlateDecode).
+    /// Safe to run on a background thread.
+    /// </summary>
+    public static PdfPageImage CompressCapturedPage(CapturedPagePixels captured)
+    {
+        int pixelWidth = captured.PixelWidth;
+        int pixelHeight = captured.PixelHeight;
+        int stride = captured.Stride;
+        byte[] pbgra = captured.PbgraPixels;
+
         byte[] rgb = new byte[pixelWidth * pixelHeight * 3];
         int rgbIdx = 0;
 
@@ -87,14 +119,22 @@ public static class ImagePdfWriter
             }
         }
 
-        // Lossless zlib compression (FlateDecode)
         using var ms = new MemoryStream();
         using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
         {
             zlib.Write(rgb, 0, rgb.Length);
         }
 
-        return new PdfPageImage(pixelWidth, pixelHeight, widthPoints, heightPoints, ms.ToArray());
+        return new PdfPageImage(pixelWidth, pixelHeight, captured.PageWidthPoints, captured.PageHeightPoints, ms.ToArray());
+    }
+
+    /// <summary>
+    /// Rasterizes a WPF Visual (e.g. a FixedPage) at the specified DPI (default 300 DPI) and returns lossless compressed RGB data.
+    /// </summary>
+    public static PdfPageImage RasterizePage(Visual visual, double widthPoints, double heightPoints, double targetDpi = 300.0)
+    {
+        var captured = CaptureVisual(visual, widthPoints, heightPoints, targetDpi);
+        return CompressCapturedPage(captured);
     }
 
     /// <summary>
@@ -108,7 +148,6 @@ public static class ImagePdfWriter
             throw new ArgumentException("At least one page is required to generate a PDF.", nameof(pages));
         }
 
-        // Sanitize title to remove any non-ASCII characters or potential injection characters
         string sanitizedTitle = SanitizePdfString(documentTitle);
 
         using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
@@ -118,20 +157,10 @@ public static class ImagePdfWriter
         byte[] header = Encoding.ASCII.GetBytes("%PDF-1.4\r\n%\xE2\xE3\xCF\xD3\r\n");
         writer.Write(header);
 
-        // Object ID layout:
-        // Object 1: /Catalog
-        // Object 2: /Pages
-        // For page i (0-based):
-        //   Object 3 + (i*3): /Page
-        //   Object 4 + (i*3): /Contents
-        //   Object 5 + (i*3): /XObject /Image
-        // Object 3 + (pageCount*3): /Info
-
         int pageCount = pages.Count;
         int infoObjId = 3 + (pageCount * 3);
-        int totalObjects = infoObjId + 1; // Object 0 through infoObjId
+        int totalObjects = infoObjId + 1;
 
-        // Store offset for object 0 (dummy, always 0)
         objectOffsets.Add(0);
 
         // Object 1: Catalog
@@ -149,7 +178,6 @@ public static class ImagePdfWriter
 
         WriteString(writer, $"2 0 obj\r\n<<\r\n  /Type /Pages\r\n  /Kids [ {kidsBuilder} ]\r\n  /Count {pageCount}\r\n>>\r\nendobj\r\n");
 
-        // Write each page and its resources
         for (int i = 0; i < pageCount; i++)
         {
             var page = pages[i];
@@ -175,7 +203,7 @@ public static class ImagePdfWriter
                 ">>\r\n" +
                 "endobj\r\n");
 
-            // Content stream: scale and place image to fit page MediaBox
+            // Content stream
             string contentStream = $"q\r\n{widthStr} 0 0 {heightStr} 0 0 cm\r\n/Im1 Do\r\nQ\r\n";
             byte[] contentBytes = Encoding.ASCII.GetBytes(contentStream);
 
@@ -207,7 +235,7 @@ public static class ImagePdfWriter
             WriteString(writer, "\r\nendstream\r\nendobj\r\n");
         }
 
-        // Object: Info (Safe metadata only: Generic title + prescription number, zero patient PII)
+        // Object: Info (Generic title + document number only, zero patient data)
         string nowUtc = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + "Z";
         objectOffsets.Add(stream.Position);
         WriteString(writer,
@@ -245,7 +273,8 @@ public static class ImagePdfWriter
     }
 
     /// <summary>
-    /// Renders all pages of a FixedDocument to PDF asynchronously with progress reporting.
+    /// Renders all pages of a FixedDocument to PDF asynchronously with background compression and progress reporting.
+    /// Captures visual pixels on the calling UI/STA thread and runs RGB conversion, ZLib compression, and file I/O on background threads.
     /// </summary>
     public static async Task ExportFixedDocumentToPdfAsync(
         FixedDocument document,
@@ -265,34 +294,27 @@ public static class ImagePdfWriter
             cancellationToken.ThrowIfCancellationRequested();
 
             var pageContent = document.Pages[i];
-            var fixedPage = pageContent.Child;
-            if (fixedPage == null)
-            {
-                fixedPage = (FixedPage)pageContent.GetPageRoot(false);
-            }
+            var fixedPage = pageContent.Child ?? (FixedPage)pageContent.GetPageRoot(false);
 
-            // FixedPage dimensions in points (96 DPI standard WPF points -> 72 DPI PDF points)
-            // 1 WPF unit = 1/96 inch. 1 PDF point = 1/72 inch.
-            // Width in PDF points = (WidthInWpfUnits / 96.0) * 72.0 = WidthInWpfUnits * 0.75
-            double wpfWidth = fixedPage.Width;
-            double wpfHeight = fixedPage.Height;
+            double widthPoints = fixedPage.Width * 0.75;
+            double heightPoints = fixedPage.Height * 0.75;
 
-            double widthPoints = wpfWidth * 0.75;
-            double heightPoints = wpfHeight * 0.75;
-
-            var pageImage = RasterizePage(fixedPage, widthPoints, heightPoints, targetDpi: 300.0);
-            renderedPages.Add(pageImage);
-
-            progress?.Report((int)(((i + 1) / (double)pageCount) * 100));
+            var captured = CaptureVisual(fixedPage, widthPoints, heightPoints, targetDpi: 300.0);
             await Task.Yield();
+
+            var compressed = await Task.Run(() => CompressCapturedPage(captured), cancellationToken);
+            renderedPages.Add(compressed);
+
+            progress?.Report((int)(((i + 1) / (double)pageCount) * 95));
         }
 
-        // Write PDF bytes
         await Task.Run(() =>
         {
             using var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
             WritePdf(fileStream, renderedPages, documentTitle);
         }, cancellationToken);
+
+        progress?.Report(100);
     }
 
     private static void WriteString(BinaryWriter writer, string text)

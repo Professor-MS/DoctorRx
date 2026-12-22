@@ -122,6 +122,7 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<IPrescriptionHistoryFilterSessionService, PrescriptionHistoryFilterSessionService>();
                     services.AddSingleton<IPrintPreviewLauncher, PrintPreviewLauncher>();
                     services.AddSingleton<IInvestigationPrintLauncher, InvestigationPrintLauncher>();
+                    services.AddSingleton<IPrescriptionPdfExporter, PrescriptionPdfExporter>();
 
                     // Register ViewModels
                     services.AddSingleton<MainWindowViewModel>();

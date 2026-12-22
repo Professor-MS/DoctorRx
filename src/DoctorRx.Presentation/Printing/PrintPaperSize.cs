@@ -1,3 +1,5 @@
+using System.Windows;
+
 namespace DoctorRx.Presentation.Printing;
 
 public enum PaperKind
@@ -28,4 +30,17 @@ public class PrintPaperSize
 
     public static PrintPaperSize Custom(double widthWpf, double heightWpf) =>
         new(PaperKind.Custom, widthWpf, heightWpf);
+
+    public static PrintPaperSize CustomMillimeters(double widthMm, double heightMm) =>
+        new(PaperKind.Custom, widthMm * 96.0 / 25.4, heightMm * 96.0 / 25.4);
+}
+
+public record PrintOptions(
+    PrintPaperSize PaperSize,
+    Thickness? Margins = null,
+    int Copies = 1,
+    string? PrinterName = null)
+{
+    public static readonly Thickness DefaultMargins = new(36, 32, 36, 32);
+    public Thickness EffectiveMargins => Margins ?? DefaultMargins;
 }

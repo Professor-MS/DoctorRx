@@ -1,8 +1,10 @@
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using DoctorRx.Presentation.Converters;
 
 namespace DoctorRx.Tests;
@@ -38,6 +40,41 @@ public static class StaTestRunner
         {
             ExceptionDispatchInfo.Capture(exception).Throw();
         }
+    }
+
+    public static Task RunAsync(Func<Task> action)
+    {
+        var tcs = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            EnsureApplicationContext();
+
+            _ = ExecuteAsync();
+            Dispatcher.Run();
+
+            async Task ExecuteAsync()
+            {
+                try
+                {
+                    await action();
+                    tcs.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    tcs.SetException(ex);
+                }
+                finally
+                {
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                }
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
     }
 
     public static void EnsureApplicationContext()

@@ -3,11 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:DoctorRx.Presentation.Views"
         mc:Ignorable="d"
         Title="DoctorRx - Diagnostic Investigation Print Preview"
-        MinWidth="700" MinHeight="480"
-        Width="920" Height="680"
+        MinWidth="820" MinHeight="520"
+        Width="1040" Height="740"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource SlateBackgroundBrush}"
         FontFamily="{StaticResource AppFont}"
@@ -16,74 +15,94 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <!-- Top Preview Toolbar -->
             <RowDefinition Height="Auto" />
-            <!-- Document Viewport -->
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- ================= PREVIEW TOOLBAR ================= -->
         <Border Grid.Row="0" Background="{StaticResource SurfaceWhiteBrush}" 
                 BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" 
-                Padding="16,10">
+                Padding="14,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Path Data="{StaticResource IconPrint}" Width="18" Height="18" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                    <TextBlock Text="Print Preview - Diagnostic Investigation Request" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" VerticalAlignment="Center" />
-                    <ComboBox x:Name="PaperSizeSelector" SelectionChanged="OnPaperSizeChanged" SelectedIndex="0" Margin="14,0,0,0" VerticalAlignment="Center" Padding="8,4" FontSize="{StaticResource FontSizeCaption}">
-                        <ComboBoxItem Content="A4 Portrait (210 × 297 mm)" Tag="A4" />
-                        <ComboBoxItem Content="A5 Portrait (148 × 210 mm)" Tag="A5" />
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="{StaticResource IconPrint}" Width="18" Height="18" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="Investigation Preview" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                    <ComboBox x:Name="PaperSizeSelector" SelectionChanged="OnLayoutOptionChanged" SelectedIndex="0" Margin="0,2,8,2" VerticalAlignment="Center" Padding="8,4" FontSize="{StaticResource FontSizeCaption}" ToolTip="Paper Size">
+                        <ComboBoxItem Content="A4 (210 × 297 mm)" Tag="A4" />
+                        <ComboBoxItem Content="A5 (148 × 210 mm)" Tag="A5" />
+                        <ComboBoxItem Content="Custom (mm)" Tag="Custom" />
                     </ComboBox>
-                </StackPanel>
 
-                <!-- Zoom and Print Actions -->
+                    <StackPanel x:Name="CustomSizePanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,2,8,2">
+                        <TextBox x:Name="CustomWidthMmBox" Text="210" Width="44" Padding="4,3" FontSize="{StaticResource FontSizeCaption}" VerticalContentAlignment="Center" ToolTip="Width (mm)" LostFocus="OnCustomSizeChanged" />
+                        <TextBlock Text="×" Margin="4,0" VerticalAlignment="Center" />
+                        <TextBox x:Name="CustomHeightMmBox" Text="297" Width="44" Padding="4,3" FontSize="{StaticResource FontSizeCaption}" VerticalContentAlignment="Center" ToolTip="Height (mm)" LostFocus="OnCustomSizeChanged" />
+                        <TextBlock Text="mm" Margin="4,0,0,0" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <ComboBox x:Name="MarginsSelector" SelectionChanged="OnLayoutOptionChanged" SelectedIndex="0" Margin="0,2,8,2" VerticalAlignment="Center" Padding="8,4" FontSize="{StaticResource FontSizeCaption}" ToolTip="Page Margins">
+                        <ComboBoxItem Content="Margins: Normal" Tag="Normal" />
+                        <ComboBoxItem Content="Margins: Narrow" Tag="Narrow" />
+                        <ComboBoxItem Content="Margins: Wide" Tag="Wide" />
+                    </ComboBox>
+
+                    <ComboBox x:Name="PrinterSelector" Margin="0,2,8,2" Width="170" VerticalAlignment="Center" Padding="8,4" FontSize="{StaticResource FontSizeCaption}" ToolTip="Select Printer" />
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,8,2">
+                        <TextBlock Text="Copies:" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <ComboBox x:Name="CopiesSelector" SelectedIndex="0" Width="48" Padding="6,4" FontSize="{StaticResource FontSizeCaption}" ToolTip="Number of Copies">
+                            <ComboBoxItem Content="1" />
+                            <ComboBoxItem Content="2" />
+                            <ComboBoxItem Content="3" />
+                            <ComboBoxItem Content="4" />
+                            <ComboBoxItem Content="5" />
+                        </ComboBox>
+                    </StackPanel>
+                </WrapPanel>
+
+                <!-- Zoom, PDF, Print, Close -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Fit Width -->
-                    <Button Style="{StaticResource SecondaryButton}" Click="OnFitWidthClicked" Padding="10,6" Margin="0,0,6,0"
+                    <Button Style="{StaticResource SecondaryButton}" Click="OnFitWidthClicked" Padding="8,6" Margin="0,0,4,0"
                             ToolTip="Fit Width to Viewport" AutomationProperties.Name="Fit Width">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource IconZoomWidth}" Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource SlateMediumBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="Fit Width" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="Fit Width" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
                     </Button>
 
-                    <!-- Zoom To Fit -->
-                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomToFitClicked" Padding="10,6" Margin="0,0,6,0"
+                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomToFitClicked" Padding="8,6" Margin="0,0,4,0"
                             ToolTip="Zoom to Fit Full Page" AutomationProperties.Name="Zoom to Fit">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource IconZoomFit}" Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource SlateMediumBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="Zoom to Fit" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="Fit Page" FontSize="{StaticResource FontSizeCaption}" VerticalAlignment="Center" />
                     </Button>
 
-                    <!-- Zoom In -->
-                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomInClicked" Padding="8,4" Margin="0,0,4,0"
+                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomInClicked" Padding="7,4" Margin="0,0,2,0"
                             ToolTip="Zoom In" AutomationProperties.Name="Zoom In">
                         <TextBlock Text="+" FontSize="14" FontWeight="Bold" />
                     </Button>
 
-                    <!-- Zoom Out -->
-                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomOutClicked" Padding="8,4" Margin="0,0,10,0"
+                    <Button Style="{StaticResource SecondaryButton}" Click="OnZoomOutClicked" Padding="7,4" Margin="0,0,8,0"
                             ToolTip="Zoom Out" AutomationProperties.Name="Zoom Out">
                         <TextBlock Text="−" FontSize="14" FontWeight="Bold" />
                     </Button>
 
-                    <!-- Print Now Button -->
-                    <Button Style="{StaticResource PrimaryButton}" Click="OnPrintClicked" Padding="16,7" Margin="0,0,8,0"
-                            ToolTip="Send to System Printer" AutomationProperties.Name="Send to Printer">
+                    <Button x:Name="SavePdfButton" Style="{StaticResource SecondaryButton}" Click="OnSavePdfClicked" Padding="12,7" Margin="0,0,6,0"
+                            ToolTip="Save investigation requisition as PDF" AutomationProperties.Name="Save as PDF">
+                        <TextBlock Text="Save as PDF" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </Button>
+
+                    <Button x:Name="PrintButton" Style="{StaticResource PrimaryButton}" Click="OnPrintClicked" Padding="14,7" Margin="0,0,6,0"
+                            ToolTip="Send to Printer" AutomationProperties.Name="Send to Printer">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{StaticResource IconPrint}" Width="14" Height="14" Stretch="Uniform" Fill="White" Margin="0,0,6,0" VerticalAlignment="Center" />
                             <TextBlock Text="Print" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- Close Window -->
-                    <Button Style="{StaticResource SecondaryButton}" Click="OnCloseClicked" Padding="12,7"
+                    <Button Style="{StaticResource SecondaryButton}" Click="OnCloseClicked" Padding="10,7"
                             ToolTip="Close Preview" AutomationProperties.Name="Close Preview Window">
                         <TextBlock Text="Close" VerticalAlignment="Center" />
                     </Button>
@@ -91,26 +110,23 @@
             </Grid>
         </Border>
 
+        <!-- PDF Export Progress Bar -->
+        <Border x:Name="PdfProgressPanel" Grid.Row="1" Background="#F0FDF4" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" Padding="14,6" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="PdfProgressText" Text="Exporting PDF..." FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                <ProgressBar x:Name="PdfProgressBar" Width="220" Height="10" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
         <!-- ================= DOCUMENT VIEWPORT ================= -->
-        <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="1" 
+        <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="2" 
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                       Padding="24,20" Background="#475569">
-            <Border x:Name="PaperContainer"
-                    Background="White" 
-                    BorderBrush="#CBD5E1" 
-                    BorderThickness="1" 
-                    CornerRadius="2" 
-                    Width="793.7" Height="1122.5"
-                    HorizontalAlignment="Center" VerticalAlignment="Top">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" Direction="270" ShadowDepth="4" Opacity="0.25" Color="#000000" />
-                </Border.Effect>
-                <Border.LayoutTransform>
+            <StackPanel x:Name="PagesHostPanel" HorizontalAlignment="Center" VerticalAlignment="Top">
+                <StackPanel.LayoutTransform>
                     <ScaleTransform x:Name="DocumentScaleTransform" ScaleX="1.0" ScaleY="1.0" />
-                </Border.LayoutTransform>
-
-                <local:InvestigationPaperView x:Name="PaperView" />
-            </Border>
+                </StackPanel.LayoutTransform>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </Window>

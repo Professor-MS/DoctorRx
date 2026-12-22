@@ -23,6 +23,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
     private readonly IDialogService _dialogService;
     private readonly IPrescriptionHistoryFilterSessionService _filterSession;
     private readonly IPrintPreviewLauncher _printLauncher;
+    private readonly IPrescriptionPdfExporter _pdfExporter;
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _activeLoadCts;
@@ -361,19 +362,22 @@ public class PrescriptionHistoryViewModel : ViewModelBase
     public ICommand LastPageCommand { get; }
     public ICommand OpenDetailCommand { get; }
     public ICommand PrintPrescriptionCommand { get; }
+    public ICommand SaveAsPdfCommand { get; }
 
     public PrescriptionHistoryViewModel(
         IPrescriptionService? prescriptionService = null,
         INavigationService? navigationService = null,
         IDialogService? dialogService = null,
         IPrescriptionHistoryFilterSessionService? filterSession = null,
-        IPrintPreviewLauncher? printLauncher = null)
+        IPrintPreviewLauncher? printLauncher = null,
+        IPrescriptionPdfExporter? pdfExporter = null)
     {
         _prescriptionService = prescriptionService ?? null!;
         _navigationService = navigationService ?? null!;
         _dialogService = dialogService ?? new DialogService();
         _filterSession = filterSession ?? new PrescriptionHistoryFilterSessionService();
         _printLauncher = printLauncher ?? new PrintPreviewLauncher(_dialogService);
+        _pdfExporter = pdfExporter ?? new PrescriptionPdfExporter(_dialogService);
 
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         ClearFiltersCommand = new RelayCommand(ClearAllFilters);
@@ -391,6 +395,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         LastPageCommand = LoadMoreCommand;
         OpenDetailCommand = new RelayCommand<PrescriptionHistoryItemDto>(OpenPrescriptionDetail);
         PrintPrescriptionCommand = new AsyncRelayCommand<PrescriptionHistoryItemDto>(PrintPrescriptionAsync);
+        SaveAsPdfCommand = new AsyncRelayCommand<PrescriptionHistoryItemDto>(SaveAsPdfAsync);
     }
 
     public override async Task InitializeAsync(object? parameter = null)
@@ -508,7 +513,9 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         {
             if (sequence == _searchSequence)
             {
-                ErrorMessage = $"Failed to load prescriptions: {ex.Message}";
+                var refId = $"HIST-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+                Serilog.Log.Error(ex, "Failed to load prescriptions. ReferenceId: {RefId}", refId);
+                ErrorMessage = $"Unable to load prescriptions. Please try again. (Ref: {refId})";
             }
         }
         finally
@@ -578,7 +585,9 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"Failed to load more prescriptions: {ex.Message}";
+            var refId = $"HIST-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Failed to load more prescriptions. ReferenceId: {RefId}", refId);
+            ErrorMessage = $"Unable to load more prescriptions. Please try again. (Ref: {refId})";
         }
         finally
         {
@@ -668,7 +677,33 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Print Error", $"Failed to open print preview: {ex.Message}");
+            var refId = $"PRN-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Failed to open print preview. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Print Error", $"Unable to open print preview. Please try again.\n\nReference ID: {refId}");
+        }
+    }
+
+    private async Task SaveAsPdfAsync(PrescriptionHistoryItemDto? item)
+    {
+        var target = item ?? SelectedPrescription;
+        if (target == null) return;
+
+        try
+        {
+            var detail = await _prescriptionService.GetPrescriptionByIdAsync(target.Id);
+            if (detail == null)
+            {
+                _dialogService.ShowError("PDF Export Failed", $"Prescription {target.PrescriptionNumber} could not be loaded.");
+                return;
+            }
+
+            await _pdfExporter.ExportAsync(detail);
+        }
+        catch (Exception ex)
+        {
+            var refId = $"PDF-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Failed to export prescription PDF from history. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("PDF Export Failed", $"Unable to export PDF. Please try again.\n\nReference ID: {refId}");
         }
     }
 }

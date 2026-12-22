@@ -16,6 +16,7 @@ public class PrescriptionDetailViewModel : ViewModelBase
     private readonly INavigationService _navigationService;
     private readonly IDialogService _dialogService;
     private readonly IPrintPreviewLauncher _printPreviewLauncher;
+    private readonly IPrescriptionPdfExporter _pdfExporter;
     private PrescriptionDetailDto? _prescription;
     private PrescriptionSummaryDto? _replacementPrescription;
 
@@ -69,6 +70,7 @@ public class PrescriptionDetailViewModel : ViewModelBase
 
     public ICommand BackCommand { get; }
     public ICommand PrintCommand { get; }
+    public ICommand SaveAsPdfCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand CancelPrescriptionCommand => CancelCommand;
     public ICommand EditPrescriptionCommand { get; }
@@ -79,15 +81,18 @@ public class PrescriptionDetailViewModel : ViewModelBase
         IPrescriptionService prescriptionService,
         INavigationService navigationService,
         IDialogService dialogService,
-        IPrintPreviewLauncher? printPreviewLauncher = null)
+        IPrintPreviewLauncher? printPreviewLauncher = null,
+        IPrescriptionPdfExporter? pdfExporter = null)
     {
         _prescriptionService = prescriptionService;
         _navigationService = navigationService;
         _dialogService = dialogService;
         _printPreviewLauncher = printPreviewLauncher ?? new PrintPreviewLauncher(dialogService);
+        _pdfExporter = pdfExporter ?? new PrescriptionPdfExporter(dialogService);
 
         BackCommand = new RelayCommand(() => _navigationService.NavigateTo(ReturnDestination));
         PrintCommand = new RelayCommand(PrintPrescription);
+        SaveAsPdfCommand = new AsyncRelayCommand(SaveAsPdfAsync);
         CancelCommand = new AsyncRelayCommand(CancelPrescriptionAsync, () => CanAmendOrCancel);
         EditPrescriptionCommand = new RelayCommand(EditPrescription, () => CanAmendOrCancel);
         OpenReplacementCommand = new RelayCommand(() =>
@@ -140,6 +145,12 @@ public class PrescriptionDetailViewModel : ViewModelBase
     {
         if (Prescription == null) return;
         _printPreviewLauncher.Launch(Prescription);
+    }
+
+    private async Task SaveAsPdfAsync()
+    {
+        if (Prescription == null) return;
+        await _pdfExporter.ExportAsync(Prescription);
     }
 
     private async Task CancelPrescriptionAsync()

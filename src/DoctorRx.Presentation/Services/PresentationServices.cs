@@ -246,3 +246,49 @@ public class InvestigationPrintLauncher : IInvestigationPrintLauncher
         _dialogService.ShowInformation("Print Investigation", $"Investigation request print preview initialized for {request.RequestNumber}.");
     }
 }
+
+public class PrescriptionPdfExporter : IPrescriptionPdfExporter
+{
+    private readonly IDialogService _dialogService;
+
+    public PrescriptionPdfExporter(IDialogService dialogService)
+    {
+        _dialogService = dialogService;
+    }
+
+    public async System.Threading.Tasks.Task ExportAsync(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
+    {
+        if (prescription == null) return;
+
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "PDF Document (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            FileName = $"{prescription.PrescriptionNumber}.pdf",
+            Title = "Save Prescription as PDF"
+        };
+
+        var owner = System.Windows.Application.Current?.MainWindow;
+        bool? confirmed = owner != null && owner.IsVisible ? dlg.ShowDialog(owner) : dlg.ShowDialog();
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        string refId = $"PDF-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+        try
+        {
+            var doc = Printing.PrescriptionDocumentBuilder.Build(prescription, Printing.PrintPaperSize.A4);
+            await Printing.ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+                doc,
+                dlg.FileName,
+                $"DoctorRx prescription {prescription.PrescriptionNumber}");
+            _dialogService.ShowInformation("PDF Saved", "Prescription PDF saved successfully.");
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Error(ex, "Failed to export prescription PDF. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("PDF Export Failed", $"Unable to save the PDF file. Please check the destination folder and try again.\n\nReference ID: {refId}");
+        }
+    }
+}

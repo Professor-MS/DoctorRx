@@ -244,13 +244,14 @@
                                             </StackPanel>
                                         </Button>
 
-                                        <!-- Save as PDF Button (Disabled until printing update) -->
+                                        <!-- Save as PDF Button -->
                                         <Button Style="{StaticResource SecondaryButton}"
-                                                IsEnabled="False"
+                                                Command="{Binding DataContext.SaveAsPdfCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}"
                                                 Padding="8,4"
-                                                ToolTip="PDF export arrives with the printing update"
+                                                ToolTip="Save as PDF"
                                                 AutomationProperties.Name="Save Prescription As PDF Button">
-                                            <TextBlock Text="PDF" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource SlateLightBrush}" />
+                                            <TextBlock Text="Save as PDF" FontSize="{StaticResource FontSizeCaption}" />
                                         </Button>
                                     </StackPanel>
                                 </DataTemplate>

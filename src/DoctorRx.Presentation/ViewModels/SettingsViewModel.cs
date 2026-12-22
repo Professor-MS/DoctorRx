@@ -270,7 +270,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Save Failed", $"Could not save backup preferences: {ex.Message}");
+            var refId = $"SET-SAV-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Could not save backup preferences. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Save Failed", $"Could not save backup preferences. Please try again.\n\nReference ID: {refId}");
         }
     }
 
@@ -309,7 +311,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            HealthSummary = $"Error inspecting database: {ex.Message}";
+            var refId = $"DB-CHK-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Error inspecting database. ReferenceId: {RefId}", refId);
+            HealthSummary = $"Unable to inspect database health (Ref: {refId})";
             HealthBadgeColor = "#DC2626";
             IsHealthy = false;
         }
@@ -348,7 +352,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowWarning("Backups Notice", $"Could not load backups list: {ex.Message}");
+            var refId = $"BKP-LST-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Warning(ex, "Could not load backups list. ReferenceId: {RefId}", refId);
+            _dialogService.ShowWarning("Backups Notice", $"Could not load the backups list. Please try again.\n\nReference ID: {refId}");
         }
     }
 
@@ -381,7 +387,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Backup Error", ex.Message);
+            var refId = $"BKP-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Manual backup failed. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Backup Error", $"Unable to create backup. Please check available disk space and permissions.\n\nReference ID: {refId}");
         }
         finally
         {
@@ -427,7 +435,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Verification Error", ex.Message);
+            var refId = $"BKP-VER-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Backup verification failed. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Verification Error", $"Unable to verify the selected backup archive.\n\nReference ID: {refId}");
         }
         finally
         {
@@ -485,7 +495,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Restore Error", ex.Message);
+            var refId = $"RST-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Database restore failed. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Restore Error", $"Unable to restore the database from this backup. Your existing data has been preserved.\n\nReference ID: {refId}");
         }
         finally
         {
@@ -556,7 +568,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError("Integrity Check Error", ex.Message);
+            var refId = $"INT-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Full integrity check failed. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("Integrity Check Error", $"Unable to complete the database integrity check.\n\nReference ID: {refId}");
         }
         finally
         {
@@ -583,7 +597,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _dialogService.ShowWarning("Folder Error", $"Could not open folder in Explorer: {ex.Message}");
+            var refId = $"DIR-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Warning(ex, "Could not open folder in Explorer. ReferenceId: {RefId}", refId);
+            _dialogService.ShowWarning("Folder Error", $"Could not open the folder in Explorer.\n\nReference ID: {refId}");
         }
     }
 
