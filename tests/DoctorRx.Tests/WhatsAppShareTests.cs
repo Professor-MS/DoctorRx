@@ -185,9 +185,10 @@ public class WhatsAppShareTests : IDisposable
         var clipboard = new FakeClipboardService { ShouldSucceed = false };
         var launcher = new FakeUriLauncher { FailAppProtocol = true };
         var logger = new CapturingLogger<WhatsAppShareService>();
+        var audit = new StubAuditService();
 
         var shareService = new WhatsAppShareService(
-            _appPaths, prefsService, new StubPatientService(), new StubDialogService(), _clock, logger, null, clipboard, launcher);
+            _appPaths, prefsService, new StubPatientService(), new StubDialogService(), _clock, logger, null, clipboard, launcher, audit);
 
         var rx = CreateSampleRx(PrescriptionStatus.Finalized);
         WhatsAppShareResult? result = null;
@@ -208,12 +209,25 @@ public class WhatsAppShareTests : IDisposable
         Assert.StartsWith("whatsapp://", launcher.LaunchedUris[0]);
         Assert.StartsWith("https://wa.me/", launcher.LaunchedUris[1]);
 
-        // Log contains "share started" with PrescriptionId only (zero phone/patient PII, never "sent")
-        Assert.Single(logger.Messages);
-        Assert.Contains("WhatsApp share started for PrescriptionId 42", logger.Messages[0]);
-        Assert.DoesNotContain("923001234567", logger.Messages[0]);
-        Assert.DoesNotContain("Zainab", logger.Messages[0]);
-        Assert.DoesNotContain("sent", logger.Messages[0], StringComparison.OrdinalIgnoreCase);
+        // Audit event contains "WhatsAppShareStarted" with PrescriptionId only (zero phone/patient PII, never "sent")
+        Assert.Single(audit.Events);
+        var ev = audit.Events[0];
+        Assert.Equal("WhatsAppShareStarted", ev.EventType);
+        Assert.Equal("Prescription", ev.EntityType);
+        Assert.Equal("42", ev.EntityId);
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("923001234567") || m.Contains("Zainab", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class StubAuditService : IAuditService
+    {
+        public List<(string EventType, string EntityType, string? EntityId)> Events { get; } = new();
+        public Task RecordAsync(string eventType, string entityType, string? entityId = null, string outcome = "Success", string? actor = null, System.Threading.CancellationToken cancellationToken = default)
+        {
+            Events.Add((eventType, entityType, entityId));
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<AuditEventDto>> QueryAsync(AuditQueryCriteria criteria, System.Threading.CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AuditEventDto>>(Array.Empty<AuditEventDto>());
+        public Task<IReadOnlyList<string>> GetEventTypesAsync(System.Threading.CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
     }
 
     [Fact]
