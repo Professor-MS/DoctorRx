@@ -578,7 +578,34 @@
                         </StackPanel>
                     </Grid>
 
-                    <Button Content="Save Layout Defaults" Command="{Binding SaveLayoutSettingsCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
+                    <Separator Background="{StaticResource SlateBorderBrush}" Margin="0,8,0,16" />
+
+                    <TextBlock Text="WhatsApp Sharing Defaults" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,10" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Default Country Code" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding WhatsAppCountryCode, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Shared PDF Cleanup (Days)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding SharedPdfRetentionDays, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="4" Content="Show first-use WhatsApp explanation" IsChecked="{Binding WhatsAppShowFirstUseExplanation}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,18">
+                        <TextBlock Text="Message Template (Placeholders: {ClinicName}, {RxNumber}, {Date})" Style="{StaticResource CaptionMuted}" />
+                        <TextBox Text="{Binding WhatsAppMessageTemplate, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <Button Content="Save Layout &amp; Sharing Defaults" Command="{Binding SaveLayoutSettingsCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
                 </StackPanel>
             </Border>
         </StackPanel>

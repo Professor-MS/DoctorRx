@@ -16,6 +16,7 @@ public class AppPaths : IAppPaths
     public string SafetyBackupsDirectory { get; }
     public string LogsDirectory { get; }
     public string AssetsDirectory { get; }
+    public string SharedDirectory { get; }
 
     public AppPaths(string? basePathOverride = null)
     {
@@ -32,6 +33,7 @@ public class AppPaths : IAppPaths
         SafetyBackupsDirectory = Path.Combine(BackupsDirectory, "Safety");
         LogsDirectory = Path.Combine(BaseDirectory, "Logs");
         AssetsDirectory = Path.Combine(BaseDirectory, "Assets");
+        SharedDirectory = Path.Combine(BaseDirectory, "Shared");
 
         EnsureDirectoriesExist();
     }
@@ -45,5 +47,6 @@ public class AppPaths : IAppPaths
         Directory.CreateDirectory(SafetyBackupsDirectory);
         Directory.CreateDirectory(LogsDirectory);
         Directory.CreateDirectory(AssetsDirectory);
+        Directory.CreateDirectory(SharedDirectory);
     }
 }

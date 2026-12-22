@@ -9,6 +9,7 @@ using System.Windows.Media.Effects;
 using DoctorRx.Application.DTOs;
 using DoctorRx.Application.Interfaces;
 using DoctorRx.Presentation.Printing;
+using DoctorRx.Presentation.Services;
 using Microsoft.Win32;
 using Serilog;
 
@@ -21,6 +22,7 @@ public partial class PrintPreviewWindow : Window
     private readonly IPrintManager _printManager;
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
+    private readonly IWhatsAppShareService? _whatsAppShareService;
     private byte[]? _logoBytes;
     private byte[]? _signatureBytes;
     private FixedDocument? _currentDocument;
@@ -44,17 +46,20 @@ public partial class PrintPreviewWindow : Window
         Window? owner = null,
         IPrintManager? printManager = null,
         IAppPreferencesService? preferencesService = null,
-        IBrandingImageService? brandingImageService = null)
+        IBrandingImageService? brandingImageService = null,
+        IWhatsAppShareService? whatsAppShareService = null)
     {
         InitializeComponent();
         _prescription = prescription;
         _printManager = printManager ?? new PrintManager();
         _preferencesService = preferencesService;
         _brandingImageService = brandingImageService;
+        _whatsAppShareService = whatsAppShareService;
 
         ConfigureOwner(owner);
         ApplySavedPreferences();
         PopulatePrinters();
+        ConfigureWhatsAppButtonState();
         LoadBrandingImagesAndBuild();
 
         Loaded += (_, _) => FitWidth();
@@ -443,5 +448,31 @@ public partial class PrintPreviewWindow : Window
             SavePdfButton.IsEnabled = true;
             PrintButton.IsEnabled = true;
         }
+    }
+
+    private void ConfigureWhatsAppButtonState()
+    {
+        if (ShareWhatsAppButton == null) return;
+        if (_prescription == null)
+        {
+            ShareWhatsAppButton.IsEnabled = false;
+            return;
+        }
+
+        bool canShare = _prescription.Status == Domain.Enums.PrescriptionStatus.Finalized ||
+                        _prescription.Status == Domain.Enums.PrescriptionStatus.Superseded;
+        ShareWhatsAppButton.IsEnabled = canShare && _whatsAppShareService != null;
+        if (!canShare)
+        {
+            ShareWhatsAppButton.ToolTip = _prescription.Status == Domain.Enums.PrescriptionStatus.Cancelled
+                ? "Cancelled prescriptions cannot be shared on WhatsApp."
+                : "Finalize the prescription before sharing on WhatsApp.";
+        }
+    }
+
+    private async void OnShareWhatsAppClicked(object sender, RoutedEventArgs e)
+    {
+        if (_prescription == null || _whatsAppShareService == null) return;
+        await _whatsAppShareService.SharePrescriptionAsync(_prescription, this);
     }
 }

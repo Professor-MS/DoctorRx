@@ -17,6 +17,7 @@ public class PrescriptionDetailViewModel : ViewModelBase
     private readonly IDialogService _dialogService;
     private readonly IPrintPreviewLauncher _printPreviewLauncher;
     private readonly IPrescriptionPdfExporter _pdfExporter;
+    private readonly IWhatsAppShareService? _whatsAppShareService;
     private PrescriptionDetailDto? _prescription;
     private PrescriptionSummaryDto? _replacementPrescription;
 
@@ -33,6 +34,8 @@ public class PrescriptionDetailViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsCancelled));
                 OnPropertyChanged(nameof(IsSuperseded));
                 OnPropertyChanged(nameof(IsFinalized));
+                OnPropertyChanged(nameof(CanShareOnWhatsApp));
+                OnPropertyChanged(nameof(WhatsAppShareTooltip));
                 OnPropertyChanged(nameof(StatusBadgeText));
             }
         }
@@ -67,10 +70,19 @@ public class PrescriptionDetailViewModel : ViewModelBase
     public bool IsCancelled => Prescription?.Status == PrescriptionStatus.Cancelled;
     public bool IsSuperseded => Prescription?.Status == PrescriptionStatus.Superseded;
     public bool IsFinalized => Prescription?.Status == PrescriptionStatus.Finalized;
+    public bool CanShareOnWhatsApp => Prescription != null && (Prescription.Status == PrescriptionStatus.Finalized || Prescription.Status == PrescriptionStatus.Superseded);
+    public string WhatsAppShareTooltip => Prescription?.Status switch
+    {
+        PrescriptionStatus.Cancelled => "Cancelled prescriptions cannot be shared on WhatsApp.",
+        PrescriptionStatus.Superseded => "Share superseded prescription PDF via WhatsApp (warning will be shown)",
+        PrescriptionStatus.Finalized => "Share prescription PDF via WhatsApp",
+        _ => "Finalize the prescription before sharing on WhatsApp."
+    };
 
     public ICommand BackCommand { get; }
     public ICommand PrintCommand { get; }
     public ICommand SaveAsPdfCommand { get; }
+    public ICommand ShareOnWhatsAppCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand CancelPrescriptionCommand => CancelCommand;
     public ICommand EditPrescriptionCommand { get; }
@@ -82,17 +94,20 @@ public class PrescriptionDetailViewModel : ViewModelBase
         INavigationService navigationService,
         IDialogService dialogService,
         IPrintPreviewLauncher? printPreviewLauncher = null,
-        IPrescriptionPdfExporter? pdfExporter = null)
+        IPrescriptionPdfExporter? pdfExporter = null,
+        IWhatsAppShareService? whatsAppShareService = null)
     {
         _prescriptionService = prescriptionService;
         _navigationService = navigationService;
         _dialogService = dialogService;
         _printPreviewLauncher = printPreviewLauncher ?? new PrintPreviewLauncher(dialogService);
         _pdfExporter = pdfExporter ?? new PrescriptionPdfExporter(dialogService);
+        _whatsAppShareService = whatsAppShareService;
 
         BackCommand = new RelayCommand(() => _navigationService.NavigateTo(ReturnDestination));
         PrintCommand = new RelayCommand(PrintPrescription);
         SaveAsPdfCommand = new AsyncRelayCommand(SaveAsPdfAsync);
+        ShareOnWhatsAppCommand = new AsyncRelayCommand(ShareOnWhatsAppAsync, () => CanShareOnWhatsApp);
         CancelCommand = new AsyncRelayCommand(CancelPrescriptionAsync, () => CanAmendOrCancel);
         EditPrescriptionCommand = new RelayCommand(EditPrescription, () => CanAmendOrCancel);
         OpenReplacementCommand = new RelayCommand(() =>
@@ -139,6 +154,7 @@ public class PrescriptionDetailViewModel : ViewModelBase
 
         ((IRelayCommand)EditPrescriptionCommand).NotifyCanExecuteChanged();
         ((IAsyncRelayCommand)CancelCommand).NotifyCanExecuteChanged();
+        ((IAsyncRelayCommand)ShareOnWhatsAppCommand).NotifyCanExecuteChanged();
     }
 
     private void PrintPrescription()
@@ -151,6 +167,12 @@ public class PrescriptionDetailViewModel : ViewModelBase
     {
         if (Prescription == null) return;
         await _pdfExporter.ExportAsync(Prescription);
+    }
+
+    private async Task ShareOnWhatsAppAsync()
+    {
+        if (Prescription == null || _whatsAppShareService == null) return;
+        await _whatsAppShareService.SharePrescriptionAsync(Prescription);
     }
 
     private async Task CancelPrescriptionAsync()

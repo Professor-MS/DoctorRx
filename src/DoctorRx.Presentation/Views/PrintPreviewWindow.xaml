@@ -99,6 +99,11 @@
                         <TextBlock Text="Save as PDF" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </Button>
 
+                    <Button x:Name="ShareWhatsAppButton" Style="{StaticResource SecondaryButton}" Click="OnShareWhatsAppClicked" Padding="12,7" Margin="0,0,6,0"
+                            ToolTip="Share prescription PDF via WhatsApp" AutomationProperties.Name="Share on WhatsApp">
+                        <TextBlock Text="Share on WhatsApp" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTealDarkBrush}" VerticalAlignment="Center" />
+                    </Button>
+
                     <Button x:Name="PrintButton" Style="{StaticResource PrimaryButton}" Click="OnPrintClicked" Padding="14,7" Margin="0,0,6,0"
                             ToolTip="Send to Printer" AutomationProperties.Name="Send to Printer">
                         <StackPanel Orientation="Horizontal">

@@ -249,9 +249,20 @@
                                                 Command="{Binding DataContext.SaveAsPdfCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                 CommandParameter="{Binding}"
                                                 Padding="8,4"
+                                                Margin="0,0,4,0"
                                                 ToolTip="Save as PDF"
                                                 AutomationProperties.Name="Save Prescription As PDF Button">
                                             <TextBlock Text="Save as PDF" FontSize="{StaticResource FontSizeCaption}" />
+                                        </Button>
+
+                                        <!-- Share on WhatsApp Button -->
+                                        <Button Style="{StaticResource SecondaryButton}"
+                                                Command="{Binding DataContext.ShareOnWhatsAppCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}"
+                                                Padding="8,4"
+                                                ToolTip="Share on WhatsApp"
+                                                AutomationProperties.Name="Share Prescription On WhatsApp Button">
+                                            <TextBlock Text="WhatsApp" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource PrimaryTealDarkBrush}" FontWeight="SemiBold" />
                                         </Button>
                                     </StackPanel>
                                 </DataTemplate>

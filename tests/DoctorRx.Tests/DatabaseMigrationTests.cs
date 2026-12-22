@@ -31,6 +31,7 @@ public class TestAppPaths : IAppPaths
     public string SafetyBackupsDirectory { get; }
     public string LogsDirectory { get; }
     public string AssetsDirectory { get; }
+    public string SharedDirectory { get; }
 
     public TestAppPaths(string tempRoot)
     {
@@ -42,11 +43,13 @@ public class TestAppPaths : IAppPaths
         SafetyBackupsDirectory = Path.Combine(BackupsDirectory, "Safety");
         LogsDirectory = Path.Combine(tempRoot, "Logs");
         AssetsDirectory = Path.Combine(tempRoot, "Assets");
+        SharedDirectory = Path.Combine(tempRoot, "Shared");
 
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(BackupsDirectory);
         Directory.CreateDirectory(AutoBackupsDirectory);
         Directory.CreateDirectory(SafetyBackupsDirectory);
+        Directory.CreateDirectory(SharedDirectory);
     }
 }
 

@@ -24,6 +24,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
     private readonly IPrescriptionHistoryFilterSessionService _filterSession;
     private readonly IPrintPreviewLauncher _printLauncher;
     private readonly IPrescriptionPdfExporter _pdfExporter;
+    private readonly IWhatsAppShareService? _whatsAppShareService;
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _activeLoadCts;
@@ -363,6 +364,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
     public ICommand OpenDetailCommand { get; }
     public ICommand PrintPrescriptionCommand { get; }
     public ICommand SaveAsPdfCommand { get; }
+    public ICommand ShareOnWhatsAppCommand { get; }
 
     public PrescriptionHistoryViewModel(
         IPrescriptionService? prescriptionService = null,
@@ -370,7 +372,8 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         IDialogService? dialogService = null,
         IPrescriptionHistoryFilterSessionService? filterSession = null,
         IPrintPreviewLauncher? printLauncher = null,
-        IPrescriptionPdfExporter? pdfExporter = null)
+        IPrescriptionPdfExporter? pdfExporter = null,
+        IWhatsAppShareService? whatsAppShareService = null)
     {
         _prescriptionService = prescriptionService ?? null!;
         _navigationService = navigationService ?? null!;
@@ -378,6 +381,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         _filterSession = filterSession ?? new PrescriptionHistoryFilterSessionService();
         _printLauncher = printLauncher ?? new PrintPreviewLauncher(_dialogService);
         _pdfExporter = pdfExporter ?? new PrescriptionPdfExporter(_dialogService);
+        _whatsAppShareService = whatsAppShareService;
 
         ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty);
         ClearFiltersCommand = new RelayCommand(ClearAllFilters);
@@ -396,6 +400,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
         OpenDetailCommand = new RelayCommand<PrescriptionHistoryItemDto>(OpenPrescriptionDetail);
         PrintPrescriptionCommand = new AsyncRelayCommand<PrescriptionHistoryItemDto>(PrintPrescriptionAsync);
         SaveAsPdfCommand = new AsyncRelayCommand<PrescriptionHistoryItemDto>(SaveAsPdfAsync);
+        ShareOnWhatsAppCommand = new AsyncRelayCommand<PrescriptionHistoryItemDto>(ShareOnWhatsAppAsync);
     }
 
     public override async Task InitializeAsync(object? parameter = null)
@@ -704,6 +709,30 @@ public class PrescriptionHistoryViewModel : ViewModelBase
             var refId = $"PDF-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
             Serilog.Log.Error(ex, "Failed to export prescription PDF from history. ReferenceId: {RefId}", refId);
             _dialogService.ShowError("PDF Export Failed", $"Unable to export PDF. Please try again.\n\nReference ID: {refId}");
+        }
+    }
+
+    private async Task ShareOnWhatsAppAsync(PrescriptionHistoryItemDto? item)
+    {
+        var target = item ?? SelectedPrescription;
+        if (target == null || _whatsAppShareService == null) return;
+
+        try
+        {
+            var detail = await _prescriptionService.GetPrescriptionByIdAsync(target.Id);
+            if (detail == null)
+            {
+                _dialogService.ShowError("WhatsApp Share Failed", $"Prescription {target.PrescriptionNumber} could not be loaded.");
+                return;
+            }
+
+            await _whatsAppShareService.SharePrescriptionAsync(detail);
+        }
+        catch (Exception ex)
+        {
+            var refId = $"WA-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+            Serilog.Log.Error(ex, "Failed to start WhatsApp share from history. ReferenceId: {RefId}", refId);
+            _dialogService.ShowError("WhatsApp Share Failed", $"Unable to share prescription. Please try again.\n\nReference ID: {refId}");
         }
     }
 }

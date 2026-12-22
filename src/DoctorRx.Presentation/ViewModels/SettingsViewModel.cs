@@ -88,6 +88,12 @@ public class SettingsViewModel : ViewModelBase
     private string? _selectedDefaultPrinter;
     private int _protectionDaysThreshold = 7;
 
+    // WhatsApp Share settings
+    private string _whatsAppCountryCode = "92";
+    private string _whatsAppMessageTemplate = "Prescription {RxNumber} issued on {Date} by {ClinicName}.";
+    private bool _whatsAppShowFirstUseExplanation = true;
+    private int _sharedPdfRetentionDays = 7;
+
     public ObservableCollection<string> AvailablePrinters { get; } = new();
 
     public bool IsTabDatabase => SelectedTabIndex == 0;
@@ -164,6 +170,10 @@ public class SettingsViewModel : ViewModelBase
     public int DefaultCopies { get => _defaultCopies; set => SetProperty(ref _defaultCopies, Math.Clamp(value, 1, 10)); }
     public string? SelectedDefaultPrinter { get => _selectedDefaultPrinter; set => SetProperty(ref _selectedDefaultPrinter, value); }
     public int ProtectionDaysThreshold { get => _protectionDaysThreshold; set => SetProperty(ref _protectionDaysThreshold, Math.Clamp(value, 1, 365)); }
+    public string WhatsAppCountryCode { get => _whatsAppCountryCode; set => SetProperty(ref _whatsAppCountryCode, value); }
+    public string WhatsAppMessageTemplate { get => _whatsAppMessageTemplate; set => SetProperty(ref _whatsAppMessageTemplate, value); }
+    public bool WhatsAppShowFirstUseExplanation { get => _whatsAppShowFirstUseExplanation; set => SetProperty(ref _whatsAppShowFirstUseExplanation, value); }
+    public int SharedPdfRetentionDays { get => _sharedPdfRetentionDays; set => SetProperty(ref _sharedPdfRetentionDays, Math.Clamp(value, 1, 365)); }
 
     public string DatabasePath => _appPaths.DatabasePath;
     public string BackupsDirectory => _appPaths.BackupsDirectory;
@@ -897,6 +907,10 @@ public class SettingsViewModel : ViewModelBase
         SelectedMarginPresetIndex = (int)prefs.MarginPreset;
         DefaultCopies = prefs.DefaultCopies;
         ProtectionDaysThreshold = prefs.ProtectionDaysThreshold;
+        WhatsAppCountryCode = prefs.WhatsAppCountryCode;
+        WhatsAppMessageTemplate = prefs.WhatsAppMessageTemplate;
+        WhatsAppShowFirstUseExplanation = prefs.WhatsAppShowFirstUseExplanation;
+        SharedPdfRetentionDays = prefs.SharedPdfRetentionDays;
         SelectedDefaultPrinter = string.IsNullOrWhiteSpace(prefs.DefaultPrinterName)
             ? "(System Print Dialog)"
             : prefs.DefaultPrinterName;
@@ -914,6 +928,12 @@ public class SettingsViewModel : ViewModelBase
             prefs.MarginPreset = (PreferredMarginPreset)SelectedMarginPresetIndex;
             prefs.DefaultCopies = DefaultCopies;
             prefs.ProtectionDaysThreshold = ProtectionDaysThreshold;
+            prefs.WhatsAppCountryCode = string.IsNullOrWhiteSpace(WhatsAppCountryCode) ? "92" : WhatsAppCountryCode.Trim();
+            prefs.WhatsAppMessageTemplate = string.IsNullOrWhiteSpace(WhatsAppMessageTemplate)
+                ? "Prescription {RxNumber} issued on {Date} by {ClinicName}."
+                : WhatsAppMessageTemplate.Trim();
+            prefs.WhatsAppShowFirstUseExplanation = WhatsAppShowFirstUseExplanation;
+            prefs.SharedPdfRetentionDays = SharedPdfRetentionDays;
             prefs.DefaultPrinterName = string.IsNullOrWhiteSpace(SelectedDefaultPrinter) || SelectedDefaultPrinter == "(System Print Dialog)"
                 ? null
                 : SelectedDefaultPrinter;

@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace DoctorRx.Application.Interfaces;
 
 public interface IAppPaths
@@ -10,4 +12,5 @@ public interface IAppPaths
     string SafetyBackupsDirectory { get; }
     string LogsDirectory { get; }
     string AssetsDirectory { get; }
+    string SharedDirectory => Path.Combine(BaseDirectory, "Shared");
 }

@@ -188,17 +188,20 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
     private readonly Printing.IPrintManager? _printManager;
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
+    private readonly IWhatsAppShareService? _whatsAppShareService;
 
     public PrintPreviewLauncher(
         IDialogService dialogService,
         Printing.IPrintManager? printManager = null,
         IAppPreferencesService? preferencesService = null,
-        IBrandingImageService? brandingImageService = null)
+        IBrandingImageService? brandingImageService = null,
+        IWhatsAppShareService? whatsAppShareService = null)
     {
         _dialogService = dialogService;
         _printManager = printManager;
         _preferencesService = preferencesService;
         _brandingImageService = brandingImageService;
+        _whatsAppShareService = whatsAppShareService;
     }
 
     public void Launch(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -210,13 +213,13 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
             {
                 app.Dispatcher.Invoke(() =>
                 {
-                    var preview = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService);
+                    var preview = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService);
                     preview.ShowDialog();
                 });
                 return;
             }
 
-            var window = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService);
+            var window = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService);
             window.ShowDialog();
             return;
         }
