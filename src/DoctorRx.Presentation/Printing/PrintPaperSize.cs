@@ -1,0 +1,31 @@
+namespace DoctorRx.Presentation.Printing;
+
+public enum PaperKind
+{
+    A4,
+    A5,
+    Custom
+}
+
+public class PrintPaperSize
+{
+    public PaperKind Kind { get; }
+    public double WidthWpf { get; }
+    public double HeightWpf { get; }
+
+    public double WidthPoints => WidthWpf * 0.75; // 96 DPI to 72 DPI (72/96 = 0.75)
+    public double HeightPoints => HeightWpf * 0.75;
+
+    public PrintPaperSize(PaperKind kind, double widthWpf, double heightWpf)
+    {
+        Kind = kind;
+        WidthWpf = widthWpf;
+        HeightWpf = heightWpf;
+    }
+
+    public static PrintPaperSize A4 => new(PaperKind.A4, 793.7, 1122.5);
+    public static PrintPaperSize A5 => new(PaperKind.A5, 559.4, 793.7);
+
+    public static PrintPaperSize Custom(double widthWpf, double heightWpf) =>
+        new(PaperKind.Custom, widthWpf, heightWpf);
+}
