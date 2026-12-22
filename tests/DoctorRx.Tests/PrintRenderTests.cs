@@ -184,14 +184,21 @@ public class PrintRenderTests
 
     private static string GetDocsPrintChecksDir()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "DoctorRx.sln")))
+        if (Environment.GetEnvironmentVariable("DOCTORRX_WRITE_SAMPLES") == "1")
         {
-            dir = dir.Parent;
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "DoctorRx.sln")))
+            {
+                dir = dir.Parent;
+            }
+            var target = Path.Combine(dir?.FullName ?? Directory.GetCurrentDirectory(), "docs", "print-checks");
+            Directory.CreateDirectory(target);
+            return target;
         }
-        var target = Path.Combine(dir?.FullName ?? Directory.GetCurrentDirectory(), "docs", "print-checks");
-        Directory.CreateDirectory(target);
-        return target;
+
+        var tempTarget = Path.Combine(Path.GetTempPath(), "DoctorRx_PrintChecks_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempTarget);
+        return tempTarget;
     }
 
     private static PrescriptionDetailDto CreatePaginatedPrescription(int medicineCount, bool urduMixed = true, bool includeOptional = true, string? longAdvice = null)

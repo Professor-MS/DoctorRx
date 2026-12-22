@@ -125,22 +125,29 @@ public class RestoreService : IRestoreService
 
         progress?.Report(0.15);
 
-        // 2. Create mandatory pre-restore safety backup of current data
-        _fileSystem.CreateDirectory(_appPaths.SafetyBackupsDirectory);
-        var safetyTimestamp = _clock.UtcNow.ToString("yyyyMMddHHmmss");
-        var safetyBackupResult = await _backupService.CreateBackupAsync(
-            _appPaths.SafetyBackupsDirectory,
-            null,
-            cancellationToken);
-
-        if (!safetyBackupResult.Success || safetyBackupResult.BackupFilePath == null)
+        // 2. Create mandatory pre-restore safety backup if an existing database is present
+        string? safetyBackupPath = null;
+        if (_fileSystem.FileExists(_appPaths.DatabasePath))
         {
-            _logger.LogError("Failed to create pre-restore safety backup. Aborting restore to prevent data loss.");
-            return new RestoreResult(false, "Could not create safety backup before restore. Operation cancelled for safety.", null, false);
-        }
+            _fileSystem.CreateDirectory(_appPaths.SafetyBackupsDirectory);
+            var safetyBackupResult = await _backupService.CreateBackupAsync(
+                _appPaths.SafetyBackupsDirectory,
+                null,
+                cancellationToken);
 
-        var safetyBackupPath = safetyBackupResult.BackupFilePath;
-        _logger.LogInformation("Pre-restore safety backup safely created at {SafetyBackupPath}", safetyBackupPath);
+            if (!safetyBackupResult.Success || safetyBackupResult.BackupFilePath == null)
+            {
+                _logger.LogError("Failed to create pre-restore safety backup. Aborting restore to prevent data loss.");
+                return new RestoreResult(false, "Could not create safety backup before restore. Operation cancelled for safety.", null, false);
+            }
+
+            safetyBackupPath = safetyBackupResult.BackupFilePath;
+            _logger.LogInformation("Pre-restore safety backup safely created at {SafetyBackupPath}", safetyBackupPath);
+        }
+        else
+        {
+            _logger.LogInformation("No existing database at {DatabasePath}; skipping pre-restore safety backup.", _appPaths.DatabasePath);
+        }
         progress?.Report(0.35);
 
         // Check available free disk space on data directory
@@ -283,7 +290,7 @@ public class RestoreService : IRestoreService
                 {
                     _fileSystem.MoveFile(originalDbBackup, _appPaths.DatabasePath, overwrite: true);
                 }
-                else if (_fileSystem.FileExists(safetyBackupPath))
+                else if (!string.IsNullOrEmpty(safetyBackupPath) && _fileSystem.FileExists(safetyBackupPath))
                 {
                     // Extract safety backup database over the current DB
                     using var zipStream = _fileSystem.OpenRead(safetyBackupPath);

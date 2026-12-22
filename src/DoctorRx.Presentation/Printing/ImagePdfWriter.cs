@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -12,7 +13,7 @@ using System.Windows.Media.Imaging;
 
 namespace DoctorRx.Presentation.Printing;
 
-public class CapturedPagePixels
+public class CapturedPagePixels : IDisposable
 {
     public int PixelWidth { get; }
     public int PixelHeight { get; }
@@ -20,8 +21,10 @@ public class CapturedPagePixels
     public double PageWidthPoints { get; }
     public double PageHeightPoints { get; }
     public byte[] PbgraPixels { get; }
+    private readonly bool _rentedFromPool;
+    private bool _disposed;
 
-    public CapturedPagePixels(int pixelWidth, int pixelHeight, int stride, double pageWidthPoints, double pageHeightPoints, byte[] pbgraPixels)
+    public CapturedPagePixels(int pixelWidth, int pixelHeight, int stride, double pageWidthPoints, double pageHeightPoints, byte[] pbgraPixels, bool rentedFromPool = false)
     {
         PixelWidth = pixelWidth;
         PixelHeight = pixelHeight;
@@ -29,6 +32,16 @@ public class CapturedPagePixels
         PageWidthPoints = pageWidthPoints;
         PageHeightPoints = pageHeightPoints;
         PbgraPixels = pbgraPixels;
+        _rentedFromPool = rentedFromPool;
+    }
+
+    public void Dispose()
+    {
+        if (!_disposed && _rentedFromPool)
+        {
+            _disposed = true;
+            ArrayPool<byte>.Shared.Return(PbgraPixels);
+        }
     }
 }
 
@@ -66,10 +79,12 @@ public static class ImagePdfWriter
         rtb.Render(visual);
 
         int stride = pixelWidth * 4;
-        byte[] pbgra = new byte[pixelHeight * stride];
+        int pbgraLength = pixelHeight * stride;
+        byte[] pbgra = ArrayPool<byte>.Shared.Rent(pbgraLength);
         rtb.CopyPixels(pbgra, stride, 0);
+        rtb.Clear();
 
-        return new CapturedPagePixels(pixelWidth, pixelHeight, stride, widthPoints, heightPoints, pbgra);
+        return new CapturedPagePixels(pixelWidth, pixelHeight, stride, widthPoints, heightPoints, pbgra, rentedFromPool: true);
     }
 
     /// <summary>
@@ -83,49 +98,57 @@ public static class ImagePdfWriter
         int stride = captured.Stride;
         byte[] pbgra = captured.PbgraPixels;
 
-        byte[] rgb = new byte[pixelWidth * pixelHeight * 3];
-        int rgbIdx = 0;
-
-        for (int y = 0; y < pixelHeight; y++)
+        int rgbLength = pixelWidth * pixelHeight * 3;
+        byte[] rgb = ArrayPool<byte>.Shared.Rent(rgbLength);
+        try
         {
-            int rowStart = y * stride;
-            for (int x = 0; x < pixelWidth; x++)
-            {
-                int pIdx = rowStart + (x * 4);
-                byte b = pbgra[pIdx];
-                byte g = pbgra[pIdx + 1];
-                byte r = pbgra[pIdx + 2];
-                byte a = pbgra[pIdx + 3];
+            int rgbIdx = 0;
 
-                if (a == 255)
+            for (int y = 0; y < pixelHeight; y++)
+            {
+                int rowStart = y * stride;
+                for (int x = 0; x < pixelWidth; x++)
                 {
-                    rgb[rgbIdx++] = r;
-                    rgb[rgbIdx++] = g;
-                    rgb[rgbIdx++] = b;
-                }
-                else if (a == 0)
-                {
-                    rgb[rgbIdx++] = 255;
-                    rgb[rgbIdx++] = 255;
-                    rgb[rgbIdx++] = 255;
-                }
-                else
-                {
-                    int invA = 255 - a;
-                    rgb[rgbIdx++] = (byte)Math.Clamp(r + invA, 0, 255);
-                    rgb[rgbIdx++] = (byte)Math.Clamp(g + invA, 0, 255);
-                    rgb[rgbIdx++] = (byte)Math.Clamp(b + invA, 0, 255);
+                    int pIdx = rowStart + (x * 4);
+                    byte b = pbgra[pIdx];
+                    byte g = pbgra[pIdx + 1];
+                    byte r = pbgra[pIdx + 2];
+                    byte a = pbgra[pIdx + 3];
+
+                    if (a == 255)
+                    {
+                        rgb[rgbIdx++] = r;
+                        rgb[rgbIdx++] = g;
+                        rgb[rgbIdx++] = b;
+                    }
+                    else if (a == 0)
+                    {
+                        rgb[rgbIdx++] = 255;
+                        rgb[rgbIdx++] = 255;
+                        rgb[rgbIdx++] = 255;
+                    }
+                    else
+                    {
+                        int invA = 255 - a;
+                        rgb[rgbIdx++] = (byte)Math.Clamp(r + invA, 0, 255);
+                        rgb[rgbIdx++] = (byte)Math.Clamp(g + invA, 0, 255);
+                        rgb[rgbIdx++] = (byte)Math.Clamp(b + invA, 0, 255);
+                    }
                 }
             }
-        }
 
-        using var ms = new MemoryStream();
-        using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            using var ms = new MemoryStream();
+            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(rgb, 0, rgbLength);
+            }
+
+            return new PdfPageImage(pixelWidth, pixelHeight, captured.PageWidthPoints, captured.PageHeightPoints, ms.ToArray());
+        }
+        finally
         {
-            zlib.Write(rgb, 0, rgb.Length);
+            ArrayPool<byte>.Shared.Return(rgb);
         }
-
-        return new PdfPageImage(pixelWidth, pixelHeight, captured.PageWidthPoints, captured.PageHeightPoints, ms.ToArray());
     }
 
     /// <summary>
@@ -133,7 +156,7 @@ public static class ImagePdfWriter
     /// </summary>
     public static PdfPageImage RasterizePage(Visual visual, double widthPoints, double heightPoints, double targetDpi = 300.0)
     {
-        var captured = CaptureVisual(visual, widthPoints, heightPoints, targetDpi);
+        using var captured = CaptureVisual(visual, widthPoints, heightPoints, targetDpi);
         return CompressCapturedPage(captured);
     }
 
@@ -299,7 +322,7 @@ public static class ImagePdfWriter
             double widthPoints = fixedPage.Width * 0.75;
             double heightPoints = fixedPage.Height * 0.75;
 
-            var captured = CaptureVisual(fixedPage, widthPoints, heightPoints, targetDpi: 300.0);
+            using var captured = CaptureVisual(fixedPage, widthPoints, heightPoints, targetDpi: 300.0);
             await Task.Yield();
 
             var compressed = await Task.Run(() => CompressCapturedPage(captured), cancellationToken);
