@@ -358,6 +358,82 @@
                     </Button>
                 </StackPanel>
             </Border>
+
+            <!-- SECTION 5: Application Lock & PIN -->
+            <Border Style="{StaticResource CardContainer}" Margin="0,24,0,0">
+                <StackPanel>
+                    <TextBlock Text="Application Lock &amp; PIN" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,4" />
+                    <TextBlock Text="{Binding PinStatusText}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,0,4" />
+                    <TextBlock Text="Note: The PIN protects access to the DoctorRx app UI, not the underlying SQLite database file. Manual lock shortcut: Ctrl+Alt+L." Style="{StaticResource CaptionMuted}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="140" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Visibility="{Binding HasPinConfigured, Converter={StaticResource BoolToVisConverter}}">
+                            <TextBlock Text="Current PIN" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding CurrentPinInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="New PIN (4+ chars)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding NewPinInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Confirm New PIN" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding ConfirmPinInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="6">
+                            <TextBlock Text="Auto-Lock (Min)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding AutoLockMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Save PIN" Command="{Binding SetOrChangePinCommand}" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,0,8,0" />
+                        <Button Content="Remove PIN" Command="{Binding RemovePinCommand}" Style="{StaticResource DangerOutlineButton}" Padding="14,7"
+                                Visibility="{Binding HasPinConfigured, Converter={StaticResource BoolToVisConverter}}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- SECTION 6: Activity Log (Read-Only Audit Trail) -->
+            <Border Style="{StaticResource CardContainer}" Margin="0,24,0,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Activity Log" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" />
+                            <TextBlock Text="Sealed log of operational events (IDs and timestamps only; no patient details)." Style="{StaticResource CaptionMuted}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <ComboBox ItemsSource="{Binding AuditEventTypes}" SelectedItem="{Binding SelectedAuditEventType}" Width="180" Margin="0,0,8,0" />
+                            <DatePicker SelectedDate="{Binding AuditFromDate}" Width="130" Margin="0,0,8,0" />
+                            <DatePicker SelectedDate="{Binding AuditToDate}" Width="130" Margin="0,0,8,0" />
+                            <Button Content="Refresh" Command="{Binding RefreshAuditLogCommand}" Style="{StaticResource SecondaryButton}" Padding="12,6" />
+                        </StackPanel>
+                    </Grid>
+
+                    <DataGrid ItemsSource="{Binding AuditEvents}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="280"
+                              Style="{StaticResource ModernDataGrid}" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Local Time" Binding="{Binding LocalTimestamp, StringFormat='{}{0:dd MMM yyyy h:mm:ss tt}'}" Width="170" />
+                            <DataGridTextColumn Header="Event" Binding="{Binding EventType}" Width="170" />
+                            <DataGridTextColumn Header="Entity" Binding="{Binding EntityType}" Width="130" />
+                            <DataGridTextColumn Header="ID" Binding="{Binding EntityId}" Width="110" />
+                            <DataGridTextColumn Header="Outcome" Binding="{Binding Outcome}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
             </StackPanel>
 
             <!-- ==================== TAB 0: DOCTOR & CLINIC ==================== -->

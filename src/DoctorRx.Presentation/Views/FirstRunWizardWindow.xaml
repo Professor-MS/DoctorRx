@@ -206,7 +206,28 @@
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Skip for Now" Command="{Binding SkipBackupAndFinishCommand}" Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,8,0" />
+                            <Button Content="Skip for Now" Command="{Binding SkipBackupToPinCommand}" Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,8,0" />
+                            <Button Content="Next" Command="{Binding NextFromBackupCommand}" Style="{StaticResource PrimaryButton}" Padding="20,7" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- STEP 6: OPTIONAL APPLICATION PIN -->
+                    <StackPanel Visibility="{Binding IsStepPin, Converter={StaticResource BoolToVisConverter}}">
+                        <TextBlock Text="Step 5: Application PIN (Optional)" Style="{StaticResource HeadingSmall}" Margin="0,0,0,6" />
+                        <TextBlock Text="Optionally lock the DoctorRx app when you step away. Note: this PIN protects access to the DoctorRx app UI, not the underlying database file." Style="{StaticResource BodyMuted}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <StackPanel Margin="0,0,0,10">
+                            <TextBlock Text="PIN / Password (at least 4 characters)" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding OptionalPin, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,0,0,16">
+                            <TextBlock Text="Confirm PIN / Password" Style="{StaticResource CaptionMuted}" />
+                            <TextBox Text="{Binding OptionalPinConfirm, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Skip" Command="{Binding SkipPinAndFinishCommand}" Style="{StaticResource SecondaryButton}" Padding="14,7" Margin="0,0,8,0" />
                             <Button Content="Finish Setup" Command="{Binding FinishWizardCommand}" Style="{StaticResource PrimaryButton}" Padding="20,7" />
                         </StackPanel>
                     </StackPanel>

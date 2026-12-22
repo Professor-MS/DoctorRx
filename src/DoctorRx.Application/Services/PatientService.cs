@@ -132,6 +132,8 @@ public class PatientService : IPatientService
 
             await uow.Patients.AddAsync(patient, cancellationToken);
             await uow.CommitAsync(cancellationToken);
+            uow.RecordAuditEvent("PatientCreated", "Patient", patient.Id.ToString());
+            await uow.CommitAsync(cancellationToken);
 
             _logger.LogInformation("Patient created successfully with Id {PatientId}", patient.Id);
             return Result<PatientDto>.Success(MapToDto(patient, _clock.Today));
@@ -203,6 +205,7 @@ public class PatientService : IPatientService
 
             patient.Archive(_clock.UtcNow);
             await uow.Patients.UpdateAsync(patient, cancellationToken);
+            uow.RecordAuditEvent("PatientArchived", "Patient", id.ToString());
             await uow.CommitAsync(cancellationToken);
 
             _logger.LogInformation("Patient archived with Id {PatientId}", id);

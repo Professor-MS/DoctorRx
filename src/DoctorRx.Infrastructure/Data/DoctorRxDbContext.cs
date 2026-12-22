@@ -28,6 +28,7 @@ public class DoctorRxDbContext : DbContext
     public DbSet<InvestigationRequest> InvestigationRequests => Set<InvestigationRequest>();
     public DbSet<InvestigationRequestItem> InvestigationRequestItems => Set<InvestigationRequestItem>();
     public DbSet<DoctorBrandingImage> DoctorBrandingImages => Set<DoctorBrandingImage>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -96,6 +97,22 @@ public class DoctorRxDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.DoctorId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // AuditEvents (sealed append-only audit trail; IDs and timestamps only)
+        modelBuilder.Entity<AuditEvent>(entity =>
+        {
+            entity.ToTable("AuditEvents");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UtcTimestamp).IsRequired();
+            entity.Property(e => e.EventType).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.EntityType).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.EntityId).HasMaxLength(64);
+            entity.Property(e => e.Outcome).IsRequired().HasMaxLength(32);
+            entity.Property(e => e.AppVersion).IsRequired().HasMaxLength(32);
+            entity.Property(e => e.Actor).HasMaxLength(64);
+            entity.HasIndex(e => e.UtcTimestamp).HasDatabaseName("IX_AuditEvents_UtcTimestamp");
+            entity.HasIndex(e => new { e.EventType, e.UtcTimestamp }).HasDatabaseName("IX_AuditEvents_EventType_UtcTimestamp");
         });
 
         // Medicine catalog configuration (Zero clinical defaults)

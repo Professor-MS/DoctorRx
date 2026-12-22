@@ -29,19 +29,22 @@ public class BackupService : IBackupService
     private readonly IFileSystem _fileSystem;
     private readonly IClock _clock;
     private readonly ILogger<BackupService> _logger;
+    private readonly IAuditService? _auditService;
 
     public BackupService(
         IDbContextFactory<DoctorRxDbContext> contextFactory,
         IAppPaths appPaths,
         IFileSystem fileSystem,
         IClock clock,
-        ILogger<BackupService> logger)
+        ILogger<BackupService> logger,
+        IAuditService? auditService = null)
     {
         _contextFactory = contextFactory;
         _appPaths = appPaths;
         _fileSystem = fileSystem;
         _clock = clock;
         _logger = logger;
+        _auditService = auditService;
     }
 
     public async Task<BackupResult> CreateBackupAsync(
@@ -164,6 +167,11 @@ public class BackupService : IBackupService
 
             _logger.LogInformation("Backup created and verified successfully at {FilePath}. Tables counted: {Count}",
                 finalFilePath, tableCounts.Count);
+
+            if (_auditService != null)
+            {
+                try { await _auditService.RecordAsync("BackupCreated", "Backup", Path.GetFileName(finalFilePath), cancellationToken: cancellationToken); } catch { }
+            }
 
             return new BackupResult(true, finalFilePath, null, manifest, true);
         }

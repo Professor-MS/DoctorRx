@@ -242,6 +242,7 @@ public class PrescriptionService : IPrescriptionService
                 // Two-step seal within write transaction: parent + items inserted unsealed, then sealed to 1
                 rx.Seal();
                 await uow.Prescriptions.UpdateAsync(rx, cancellationToken);
+                uow.RecordAuditEvent("PrescriptionFinalized", "Prescription", rx.Id.ToString());
                 await uow.CommitAsync(cancellationToken);
 
                 await tx.CommitAsync(cancellationToken);
@@ -364,6 +365,7 @@ public class PrescriptionService : IPrescriptionService
                 // Two-step seal within write transaction
                 amendedRx.Seal();
                 await uow.Prescriptions.UpdateAsync(amendedRx, cancellationToken);
+                uow.RecordAuditEvent("PrescriptionAmended", "Prescription", amendedRx.Id.ToString());
                 await uow.CommitAsync(cancellationToken);
 
                 await tx.CommitAsync(cancellationToken);
@@ -430,6 +432,7 @@ public class PrescriptionService : IPrescriptionService
                     await uow.Patients.UpdateAsync(patient, cancellationToken);
                 }
 
+                uow.RecordAuditEvent("PrescriptionCancelled", "Prescription", rx.Id.ToString());
                 await uow.CommitAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
 

@@ -126,6 +126,8 @@ public partial class App : System.Windows.Application
                     services.AddSingleton<IPrescriptionPdfExporter, PrescriptionPdfExporter>();
                     services.AddSingleton<IBrandingImageService, BrandingImageService>();
                     services.AddSingleton<Printing.IPrintManager, Printing.PrintManager>();
+                    services.AddSingleton<IAuditService, DoctorRx.Infrastructure.Services.AuditService>();
+                    services.AddSingleton<IPinLockService, PinLockService>();
                     services.AddSingleton<IWhatsAppShareService, WhatsAppShareService>();
 
                     // Register ViewModels

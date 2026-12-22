@@ -18,6 +18,7 @@
     <Window.InputBindings>
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding NavigateToNewPrescriptionCommand}" />
         <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCurrentDraftCommand}" />
+        <KeyBinding Key="L" Modifiers="Control+Alt" Command="{Binding LockApplicationCommand}" />
         <KeyBinding Key="F1" Command="{Binding ToggleHelpOverlayCommand}" />
         <KeyBinding Key="Esc" Command="{Binding HandleEscapeCommand}" />
     </Window.InputBindings>
@@ -674,6 +675,41 @@
                             FontSize="12" AutomationProperties.Name="Close Help Button" />
                 </StackPanel>
             </ScrollViewer>
+        </Border>
+    </Grid>
+
+    <!-- FULL-WINDOW APPLICATION LOCK SCREEN (Hides all patient data) -->
+    <Grid Panel.ZIndex="9999" Background="#0F172A"
+          Visibility="{Binding IsAppLocked, Converter={StaticResource BoolToVisConverter}}">
+        <Border Background="White" CornerRadius="10" Padding="28" Width="400"
+                VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel>
+                <TextBlock Text="DoctorRx Locked" FontSize="20" FontWeight="Bold" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,4" />
+                <TextBlock Text="Enter your application PIN to resume. All patient records are hidden." Style="{StaticResource BodyMuted}" TextWrapping="Wrap" Margin="0,0,0,16" />
+
+                <Border Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,12"
+                        Visibility="{Binding HasLockError, Converter={StaticResource BoolToVisConverter}}">
+                    <TextBlock Text="{Binding LockErrorMessage}" Foreground="#B91C1C" FontSize="12" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Normal PIN Unlock -->
+                <StackPanel Visibility="{Binding IsRecoveryMode, Converter={StaticResource InverseBoolToVisConverter}}">
+                    <TextBlock Text="Application PIN" Style="{StaticResource CaptionMuted}" />
+                    <TextBox Text="{Binding LockPinInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,14" />
+                    <Button Content="Unlock" Command="{Binding UnlockApplicationCommand}" Style="{StaticResource PrimaryButton}" Padding="16,8" Margin="0,0,0,10" IsDefault="True" />
+                    <Button Content="Forgot PIN? Reset with recovery code" Command="{Binding ToggleRecoveryModeCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" FontSize="12" />
+                </StackPanel>
+
+                <!-- Recovery Code Reset -->
+                <StackPanel Visibility="{Binding IsRecoveryMode, Converter={StaticResource BoolToVisConverter}}">
+                    <TextBlock Text="One-Time Recovery Code" Style="{StaticResource CaptionMuted}" />
+                    <TextBox Text="{Binding RecoveryCodeInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,10" />
+                    <TextBlock Text="New PIN (4+ chars)" Style="{StaticResource CaptionMuted}" />
+                    <TextBox Text="{Binding RecoveryNewPinInput, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBox}" Margin="0,4,0,14" />
+                    <Button Content="Reset PIN &amp; Unlock" Command="{Binding ResetPinWithRecoveryCommand}" Style="{StaticResource PrimaryButton}" Padding="16,8" Margin="0,0,0,10" />
+                    <Button Content="Back to PIN entry" Command="{Binding ToggleRecoveryModeCommand}" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" FontSize="12" />
+                </StackPanel>
+            </StackPanel>
         </Border>
     </Grid>
     </Grid>

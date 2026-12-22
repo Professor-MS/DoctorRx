@@ -42,6 +42,20 @@ public class UnitOfWork : IUnitOfWork
         return await _context.SaveChangesAsync(cancellationToken);
     }
 
+    public void RecordAuditEvent(string eventType, string entityType, string? entityId = null, string outcome = "Success")
+    {
+        if (string.IsNullOrWhiteSpace(eventType)) return;
+        _context.AuditEvents.Add(new DoctorRx.Domain.Entities.AuditEvent
+        {
+            UtcTimestamp = DateTime.UtcNow,
+            EventType = eventType.Trim(),
+            EntityType = string.IsNullOrWhiteSpace(entityType) ? "System" : entityType.Trim(),
+            EntityId = string.IsNullOrWhiteSpace(entityId) ? null : (entityId.Trim().Length <= 64 ? entityId.Trim() : entityId.Trim()[..64]),
+            Outcome = string.IsNullOrWhiteSpace(outcome) ? "Success" : outcome.Trim(),
+            AppVersion = "0.1.0"
+        });
+    }
+
     public async Task<IDbTransactionScope> BeginWriteTransactionAsync(CancellationToken cancellationToken = default)
     {
         if (_context.Database.IsRelational())

@@ -103,6 +103,7 @@ public class DraftService : IDraftService
                 await uow.Drafts.AddAsync(newDraft, cancellationToken);
             }
 
+            uow.RecordAuditEvent("DraftSaved", "Draft", state.DraftKey.ToString("N"));
             await uow.CommitAsync(cancellationToken);
             await tx.CommitAsync(cancellationToken);
 

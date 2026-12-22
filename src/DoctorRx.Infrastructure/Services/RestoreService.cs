@@ -28,6 +28,7 @@ public class RestoreService : IRestoreService
     private readonly IDatabaseMigrator _databaseMigrator;
     private readonly IClock _clock;
     private readonly ILogger<RestoreService> _logger;
+    private readonly IAuditService? _auditService;
 
     public RestoreService(
         IDbContextFactory<DoctorRxDbContext> contextFactory,
@@ -36,7 +37,8 @@ public class RestoreService : IRestoreService
         IBackupService backupService,
         IDatabaseMigrator databaseMigrator,
         IClock clock,
-        ILogger<RestoreService> logger)
+        ILogger<RestoreService> logger,
+        IAuditService? auditService = null)
     {
         _contextFactory = contextFactory;
         _appPaths = appPaths;
@@ -45,6 +47,7 @@ public class RestoreService : IRestoreService
         _databaseMigrator = databaseMigrator;
         _clock = clock;
         _logger = logger;
+        _auditService = auditService;
     }
 
     public async Task<BackupValidationReport> ValidateBackupForRestoreAsync(
@@ -270,6 +273,10 @@ public class RestoreService : IRestoreService
 
             progress?.Report(1.0);
             _logger.LogInformation("Restore completed successfully from {BackupPath}", backupFilePath);
+            if (_auditService != null)
+            {
+                try { await _auditService.RecordAsync("BackupRestored", "Backup", Path.GetFileName(backupFilePath), cancellationToken: cancellationToken); } catch { }
+            }
             return new RestoreResult(true, null, safetyBackupPath, RolledBack: false);
         }
         catch (Exception ex)

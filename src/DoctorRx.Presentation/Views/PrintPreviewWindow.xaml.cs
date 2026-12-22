@@ -24,6 +24,7 @@ public partial class PrintPreviewWindow : Window
     private readonly IBrandingImageService? _brandingImageService;
     private readonly IWhatsAppShareService? _whatsAppShareService;
     private readonly IQuickPhrasesService? _quickPhrasesService;
+    private readonly IAuditService? _auditService;
     private IReadOnlyList<string>? _savedQuickPhrases;
     private byte[]? _logoBytes;
     private byte[]? _signatureBytes;
@@ -50,13 +51,15 @@ public partial class PrintPreviewWindow : Window
         IAppPreferencesService? preferencesService = null,
         IBrandingImageService? brandingImageService = null,
         IWhatsAppShareService? whatsAppShareService = null,
-        IQuickPhrasesService? quickPhrasesService = null)
+        IQuickPhrasesService? quickPhrasesService = null,
+        IAuditService? auditService = null)
     {
         InitializeComponent();
         _prescription = prescription;
         _printManager = printManager ?? new PrintManager();
         _preferencesService = preferencesService;
         _quickPhrasesService = quickPhrasesService;
+        _auditService = auditService;
         _brandingImageService = brandingImageService;
         _whatsAppShareService = whatsAppShareService;
 
@@ -405,7 +408,15 @@ public partial class PrintPreviewWindow : Window
         while (true)
         {
             var result = _printManager.PrintDocument(doc, $"Prescription - {_prescription.PrescriptionNumber}", options);
-            if (result.Status == PrintResultStatus.Success || result.Status == PrintResultStatus.Cancelled)
+            if (result.Status == PrintResultStatus.Success)
+            {
+                if (_auditService != null)
+                {
+                    _ = _auditService.RecordAsync("PrescriptionPrinted", "Prescription", _prescription.Id.ToString());
+                }
+                break;
+            }
+            if (result.Status == PrintResultStatus.Cancelled)
             {
                 break;
             }
@@ -455,6 +466,11 @@ public partial class PrintPreviewWindow : Window
                 dlg.FileName,
                 $"DoctorRx prescription {_prescription.PrescriptionNumber}",
                 progress);
+
+            if (_auditService != null)
+            {
+                await _auditService.RecordAsync("PrescriptionPdfExported", "Prescription", _prescription.Id.ToString());
+            }
 
             CustomDialogWindow.ShowInfo(this, "Prescription PDF saved successfully.", "PDF Saved");
         }

@@ -222,6 +222,26 @@ public class MainWindowViewModel : ViewModelBase
     public ICommand SaveDoctorSetupCommand { get; }
     public ICommand ToggleHelpOverlayCommand { get; }
     public ICommand SaveCurrentDraftCommand { get; }
+    public ICommand LockApplicationCommand { get; }
+    public ICommand UnlockApplicationCommand { get; }
+    public ICommand ToggleRecoveryModeCommand { get; }
+    public ICommand ResetPinWithRecoveryCommand { get; }
+
+    private readonly IPinLockService? _pinLockService;
+    private bool _isAppLocked;
+    private string _lockPinInput = string.Empty;
+    private string? _lockErrorMessage;
+    private bool _isRecoveryMode;
+    private string _recoveryCodeInput = string.Empty;
+    private string _recoveryNewPinInput = string.Empty;
+
+    public bool IsAppLocked { get => _isAppLocked; set => SetProperty(ref _isAppLocked, value); }
+    public string LockPinInput { get => _lockPinInput; set => SetProperty(ref _lockPinInput, value); }
+    public string? LockErrorMessage { get => _lockErrorMessage; set { if (SetProperty(ref _lockErrorMessage, value)) OnPropertyChanged(nameof(HasLockError)); } }
+    public bool HasLockError => !string.IsNullOrWhiteSpace(LockErrorMessage);
+    public bool IsRecoveryMode { get => _isRecoveryMode; set => SetProperty(ref _isRecoveryMode, value); }
+    public string RecoveryCodeInput { get => _recoveryCodeInput; set => SetProperty(ref _recoveryCodeInput, value); }
+    public string RecoveryNewPinInput { get => _recoveryNewPinInput; set => SetProperty(ref _recoveryNewPinInput, value); }
 
     private bool _isHelpOverlayOpen;
     public bool IsHelpOverlayOpen
@@ -235,13 +255,15 @@ public class MainWindowViewModel : ViewModelBase
         IDoctorService doctorService,
         IDialogService dialogService,
         IDraftService draftService,
-        IWindowPlacementService? windowPlacementService = null)
+        IWindowPlacementService? windowPlacementService = null,
+        IPinLockService? pinLockService = null)
     {
         _navigationService = navigationService;
         _doctorService = doctorService;
         _dialogService = dialogService;
         _draftService = draftService;
         _windowPlacementService = windowPlacementService;
+        _pinLockService = pinLockService;
 
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
 
@@ -277,6 +299,76 @@ public class MainWindowViewModel : ViewModelBase
                 await newRxVm.SaveDraftInternalAsync(explicitUserSave: true);
             }
         });
+        LockApplicationCommand = new AsyncRelayCommand(LockApplicationAsync);
+        UnlockApplicationCommand = new AsyncRelayCommand(UnlockApplicationAsync);
+        ToggleRecoveryModeCommand = new RelayCommand(() =>
+        {
+            LockErrorMessage = null;
+            IsRecoveryMode = !IsRecoveryMode;
+        });
+        ResetPinWithRecoveryCommand = new AsyncRelayCommand(ResetPinWithRecoveryAsync);
+    }
+
+    public async Task LockApplicationAsync()
+    {
+        if (_pinLockService == null || !_pinLockService.HasPinConfigured || IsAppLocked)
+            return;
+
+        if (CurrentView is NewPrescriptionViewModel newRxVm && newRxVm.HasUnsavedChanges)
+        {
+            await newRxVm.SaveDraftInternalAsync(explicitUserSave: false);
+        }
+
+        _pinLockService.Lock();
+        LockPinInput = string.Empty;
+        LockErrorMessage = null;
+        IsRecoveryMode = false;
+        IsAppLocked = true;
+    }
+
+    private async Task UnlockApplicationAsync()
+    {
+        if (_pinLockService == null) return;
+        var res = await _pinLockService.VerifyPinAsync(LockPinInput);
+        if (res.Success)
+        {
+            LockPinInput = string.Empty;
+            LockErrorMessage = null;
+            IsAppLocked = false;
+        }
+        else
+        {
+            LockErrorMessage = res.ErrorMessage;
+        }
+    }
+
+    private async Task ResetPinWithRecoveryAsync()
+    {
+        if (_pinLockService == null) return;
+        var res = await _pinLockService.ResetPinWithRecoveryCodeAsync(RecoveryCodeInput, RecoveryNewPinInput);
+        if (res.Success)
+        {
+            RecoveryCodeInput = string.Empty;
+            RecoveryNewPinInput = string.Empty;
+            LockErrorMessage = null;
+            IsRecoveryMode = false;
+            IsAppLocked = false;
+            _dialogService.ShowInformation("PIN Reset", "Your application PIN has been reset and unlocked.");
+        }
+        else
+        {
+            LockErrorMessage = res.ErrorMessage;
+        }
+    }
+
+    public void RecordUserActivity() => _pinLockService?.RecordActivity();
+
+    public async Task CheckInactivityAutoLockAsync()
+    {
+        if (_pinLockService != null && _pinLockService.ShouldAutoLock())
+        {
+            await LockApplicationAsync();
+        }
     }
 
     public void HandleEscape()

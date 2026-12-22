@@ -25,6 +25,12 @@ public class FirstRunWizardViewModel : ViewModelBase
     private readonly IPrintManager _printManager;
     private readonly IDialogService _dialogService;
     private readonly IAppPaths _appPaths;
+    private readonly IPinLockService? _pinLockService;
+    private readonly IAuditService? _auditService;
+
+    private string _optionalPin = string.Empty;
+    private string _optionalPinConfirm = string.Empty;
+    private bool _skipBackupChosen;
 
     private int _currentStep = 0; // 0=Welcome, 1=Doctor/Clinic, 2=Logo/Sig, 3=Layout, 4=Backup, 5=RestoreConfirm
     private string? _errorMessage;
@@ -76,6 +82,7 @@ public class FirstRunWizardViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsStepLayout));
                 OnPropertyChanged(nameof(IsStepBackup));
                 OnPropertyChanged(nameof(IsStepRestore));
+                OnPropertyChanged(nameof(IsStepPin));
             }
         }
     }
@@ -86,6 +93,10 @@ public class FirstRunWizardViewModel : ViewModelBase
     public bool IsStepLayout => CurrentStep == 3;
     public bool IsStepBackup => CurrentStep == 4;
     public bool IsStepRestore => CurrentStep == 5;
+    public bool IsStepPin => CurrentStep == 6;
+
+    public string OptionalPin { get => _optionalPin; set => SetProperty(ref _optionalPin, value); }
+    public string OptionalPinConfirm { get => _optionalPinConfirm; set => SetProperty(ref _optionalPinConfirm, value); }
 
     public string? ErrorMessage
     {
@@ -136,6 +147,9 @@ public class FirstRunWizardViewModel : ViewModelBase
     public ICommand BrowseBackupFolderCommand { get; }
     public ICommand FinishWizardCommand { get; }
     public ICommand SkipBackupAndFinishCommand { get; }
+    public ICommand NextFromBackupCommand { get; }
+    public ICommand SkipBackupToPinCommand { get; }
+    public ICommand SkipPinAndFinishCommand { get; }
 
     public FirstRunWizardViewModel(
         IDoctorService doctorService,
@@ -146,7 +160,9 @@ public class FirstRunWizardViewModel : ViewModelBase
         IRestoreService restoreService,
         IPrintManager printManager,
         IDialogService dialogService,
-        IAppPaths appPaths)
+        IAppPaths appPaths,
+        IPinLockService? pinLockService = null,
+        IAuditService? auditService = null)
     {
         _doctorService = doctorService;
         _brandingImageService = brandingImageService;
@@ -157,6 +173,8 @@ public class FirstRunWizardViewModel : ViewModelBase
         _printManager = printManager;
         _dialogService = dialogService;
         _appPaths = appPaths;
+        _pinLockService = pinLockService;
+        _auditService = auditService;
 
         AvailablePrinters.Add("(System Print Dialog)");
         foreach (var p in _printManager.GetAvailablePrinters())
@@ -194,8 +212,35 @@ public class FirstRunWizardViewModel : ViewModelBase
         });
 
         BrowseBackupFolderCommand = new RelayCommand(PickBackupFolder);
-        FinishWizardCommand = new AsyncRelayCommand(() => CompleteNewClinicAsync(skipBackup: false));
+        FinishWizardCommand = new AsyncRelayCommand(() => CompleteNewClinicAsync(_skipBackupChosen));
         SkipBackupAndFinishCommand = new AsyncRelayCommand(SkipBackupWithWarningAsync);
+        NextFromBackupCommand = new RelayCommand(() =>
+        {
+            if (string.IsNullOrWhiteSpace(BackupFolder))
+            {
+                ErrorMessage = "Please choose an external or cloud-synced backup folder, or click 'Skip for Now'.";
+                return;
+            }
+            ErrorMessage = null;
+            _skipBackupChosen = false;
+            CurrentStep = 6;
+        });
+        SkipBackupToPinCommand = new RelayCommand(() =>
+        {
+            bool confirmed = _dialogService.ShowConfirmation(
+                "Skip External Backup?",
+                "Without an external or cloud-synced backup folder, your clinic data is only stored on this PC's drive. If this PC fails, data could be lost.\n\nAre you sure you want to skip?");
+            if (!confirmed) return;
+            ErrorMessage = null;
+            _skipBackupChosen = true;
+            CurrentStep = 6;
+        });
+        SkipPinAndFinishCommand = new AsyncRelayCommand(async () =>
+        {
+            OptionalPin = string.Empty;
+            OptionalPinConfirm = string.Empty;
+            await CompleteNewClinicAsync(_skipBackupChosen);
+        });
     }
 
     private void ValidateAndAdvanceFromDoctor()
@@ -318,7 +363,32 @@ public class FirstRunWizardViewModel : ViewModelBase
                 await _brandingImageService.SaveDoctorImageAsync(doctorId, BrandingImageKind.DoctorSignature, _pendingSigBytes, _pendingSigFileName);
             }
 
-            // Extension point: future PIN setup step inserts before saving preferences & finishing wizard.
+            // Optional PIN setup (Part I)
+            if (!string.IsNullOrWhiteSpace(OptionalPin) && _pinLockService != null)
+            {
+                if (OptionalPin.Trim() != OptionalPinConfirm.Trim())
+                {
+                    ErrorMessage = "PIN and confirmation do not match.";
+                    return false;
+                }
+                var pinRes = await _pinLockService.SetPinAsync(OptionalPin.Trim());
+                if (!pinRes.Success)
+                {
+                    ErrorMessage = pinRes.ErrorMessage;
+                    return false;
+                }
+                if (!string.IsNullOrWhiteSpace(pinRes.RecoveryCode))
+                {
+                    _dialogService.ShowInformation(
+                        "Save Your One-Time Recovery Code",
+                        $"Your application PIN is set.\n\nSave this one-time recovery code in a safe place:\n\n{pinRes.RecoveryCode}\n\nNote: The PIN protects access to the DoctorRx app UI, not the underlying database file.");
+                }
+            }
+
+            if (_auditService != null)
+            {
+                await _auditService.RecordAsync("FirstRunCompleted", "System", doctorId.ToString());
+            }
 
             var prefs = _preferencesService.GetPreferences();
             prefs.PaperKind = (PreferredPaperKind)Math.Clamp(SelectedPaperKindIndex, 0, 2);

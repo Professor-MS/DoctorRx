@@ -15,4 +15,6 @@ public interface IUnitOfWork : IAsyncDisposable, IDisposable
 
     Task<int> CommitAsync(CancellationToken cancellationToken = default);
     Task<IDbTransactionScope> BeginWriteTransactionAsync(CancellationToken cancellationToken = default);
+
+    void RecordAuditEvent(string eventType, string entityType, string? entityId = null, string outcome = "Success") { }
 }

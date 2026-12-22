@@ -49,6 +49,31 @@ public partial class MainWindow : Window
             }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         };
 
+        PreviewMouseDown += (_, _) => viewModel.RecordUserActivity();
+        PreviewKeyDown += (_, _) => viewModel.RecordUserActivity();
+
+        var inactivityTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(15)
+        };
+        inactivityTimer.Tick += async (_, _) => await viewModel.CheckInactivityAutoLockAsync();
+        inactivityTimer.Start();
+
+        Microsoft.Win32.SessionSwitchEventHandler sessionHandler = (_, args) =>
+        {
+            if (args.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+            {
+                Dispatcher.InvokeAsync(async () => await viewModel.LockApplicationAsync());
+            }
+        };
+        Microsoft.Win32.SystemEvents.SessionSwitch += sessionHandler;
+
+        Closed += (_, _) =>
+        {
+            inactivityTimer.Stop();
+            Microsoft.Win32.SystemEvents.SessionSwitch -= sessionHandler;
+        };
+
         Closing += OnClosing;
     }
 

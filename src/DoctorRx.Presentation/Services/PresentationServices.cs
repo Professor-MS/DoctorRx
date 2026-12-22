@@ -189,19 +189,25 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
     private readonly IWhatsAppShareService? _whatsAppShareService;
+    private readonly IQuickPhrasesService? _quickPhrasesService;
+    private readonly IAuditService? _auditService;
 
     public PrintPreviewLauncher(
         IDialogService dialogService,
         Printing.IPrintManager? printManager = null,
         IAppPreferencesService? preferencesService = null,
         IBrandingImageService? brandingImageService = null,
-        IWhatsAppShareService? whatsAppShareService = null)
+        IWhatsAppShareService? whatsAppShareService = null,
+        IQuickPhrasesService? quickPhrasesService = null,
+        IAuditService? auditService = null)
     {
         _dialogService = dialogService;
         _printManager = printManager;
         _preferencesService = preferencesService;
         _brandingImageService = brandingImageService;
         _whatsAppShareService = whatsAppShareService;
+        _quickPhrasesService = quickPhrasesService;
+        _auditService = auditService;
     }
 
     public void Launch(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -213,13 +219,13 @@ public class PrintPreviewLauncher : IPrintPreviewLauncher
             {
                 app.Dispatcher.Invoke(() =>
                 {
-                    var preview = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService);
+                    var preview = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService, _quickPhrasesService, _auditService);
                     preview.ShowDialog();
                 });
                 return;
             }
 
-            var window = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService);
+            var window = new Views.PrintPreviewWindow(prescription, null, _printManager, _preferencesService, _brandingImageService, _whatsAppShareService, _quickPhrasesService, _auditService);
             window.ShowDialog();
             return;
         }
@@ -280,17 +286,20 @@ public class PrescriptionPdfExporter : IPrescriptionPdfExporter
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
     private readonly IQuickPhrasesService? _quickPhrasesService;
+    private readonly IAuditService? _auditService;
 
     public PrescriptionPdfExporter(
         IDialogService dialogService,
         IAppPreferencesService? preferencesService = null,
         IBrandingImageService? brandingImageService = null,
-        IQuickPhrasesService? quickPhrasesService = null)
+        IQuickPhrasesService? quickPhrasesService = null,
+        IAuditService? auditService = null)
     {
         _dialogService = dialogService;
         _preferencesService = preferencesService;
         _brandingImageService = brandingImageService;
         _quickPhrasesService = quickPhrasesService;
+        _auditService = auditService;
     }
 
     public async System.Threading.Tasks.Task ExportAsync(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -349,6 +358,10 @@ public class PrescriptionPdfExporter : IPrescriptionPdfExporter
                 doc,
                 dlg.FileName,
                 $"DoctorRx prescription {prescription.PrescriptionNumber}");
+            if (_auditService != null)
+            {
+                await _auditService.RecordAsync("PrescriptionPdfExported", "Prescription", prescription.Id.ToString());
+            }
             _dialogService.ShowInformation("PDF Saved", "Prescription PDF saved successfully.");
         }
         catch (Exception ex)

@@ -33,6 +33,19 @@ public class SettingsViewModel : ViewModelBase
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IPrintManager? _printManager;
     private readonly IProtectionStatusService? _protectionStatusService;
+    private readonly IPinLockService? _pinLockService;
+    private readonly IAuditService? _auditService;
+
+    // App Lock / PIN fields
+    private string _currentPinInput = string.Empty;
+    private string _newPinInput = string.Empty;
+    private string _confirmPinInput = string.Empty;
+    private int _autoLockMinutes = 5;
+
+    // Activity Log fields
+    private string _selectedAuditEventType = "All";
+    private DateTime? _auditFromDate;
+    private DateTime? _auditToDate;
 
     private int _selectedTabIndex = 0;
     private string _databaseSizeText = "Calculating...";
@@ -318,6 +331,22 @@ public class SettingsViewModel : ViewModelBase
     public ICommand UploadSignatureCommand { get; }
     public ICommand ClearSignatureCommand { get; }
     public ICommand SaveLayoutSettingsCommand { get; }
+    public ICommand SetOrChangePinCommand { get; }
+    public ICommand RemovePinCommand { get; }
+    public ICommand RefreshAuditLogCommand { get; }
+
+    public ObservableCollection<AuditEventDto> AuditEvents { get; } = new();
+    public ObservableCollection<string> AuditEventTypes { get; } = new() { "All" };
+
+    public bool HasPinConfigured => _pinLockService?.HasPinConfigured ?? false;
+    public string PinStatusText => HasPinConfigured ? "Application PIN is enabled" : "Application PIN is not set";
+    public string CurrentPinInput { get => _currentPinInput; set => SetProperty(ref _currentPinInput, value); }
+    public string NewPinInput { get => _newPinInput; set => SetProperty(ref _newPinInput, value); }
+    public string ConfirmPinInput { get => _confirmPinInput; set => SetProperty(ref _confirmPinInput, value); }
+    public int AutoLockMinutes { get => _autoLockMinutes; set => SetProperty(ref _autoLockMinutes, Math.Clamp(value, 1, 240)); }
+    public string SelectedAuditEventType { get => _selectedAuditEventType; set { if (SetProperty(ref _selectedAuditEventType, value)) _ = LoadAuditLogAsync(); } }
+    public DateTime? AuditFromDate { get => _auditFromDate; set { if (SetProperty(ref _auditFromDate, value)) _ = LoadAuditLogAsync(); } }
+    public DateTime? AuditToDate { get => _auditToDate; set { if (SetProperty(ref _auditToDate, value)) _ = LoadAuditLogAsync(); } }
 
     public SettingsViewModel()
     {
@@ -346,6 +375,9 @@ public class SettingsViewModel : ViewModelBase
         UploadSignatureCommand = new RelayCommand(() => { });
         ClearSignatureCommand = new RelayCommand(() => { });
         SaveLayoutSettingsCommand = new RelayCommand(() => { });
+        SetOrChangePinCommand = new RelayCommand(() => { });
+        RemovePinCommand = new RelayCommand(() => { });
+        RefreshAuditLogCommand = new RelayCommand(() => { });
     }
 
     public SettingsViewModel(
@@ -360,7 +392,9 @@ public class SettingsViewModel : ViewModelBase
         IBrandingImageService? brandingImageService = null,
         IAppPreferencesService? preferencesService = null,
         IPrintManager? printManager = null,
-        IProtectionStatusService? protectionStatusService = null)
+        IProtectionStatusService? protectionStatusService = null,
+        IPinLockService? pinLockService = null,
+        IAuditService? auditService = null)
     {
         _backupService = backupService;
         _restoreService = restoreService;
@@ -374,6 +408,8 @@ public class SettingsViewModel : ViewModelBase
         _preferencesService = preferencesService;
         _printManager = printManager;
         _protectionStatusService = protectionStatusService;
+        _pinLockService = pinLockService;
+        _auditService = auditService;
 
         BackupNowCommand = new AsyncRelayCommand(CreateManualBackupAsync);
         RefreshBackupsCommand = new AsyncRelayCommand(LoadBackupsAsync);
@@ -395,6 +431,9 @@ public class SettingsViewModel : ViewModelBase
         UploadSignatureCommand = new AsyncRelayCommand(() => UploadBrandingImageAsync(BrandingImageKind.DoctorSignature));
         ClearSignatureCommand = new AsyncRelayCommand(() => ClearBrandingImageAsync(BrandingImageKind.DoctorSignature));
         SaveLayoutSettingsCommand = new AsyncRelayCommand(SaveLayoutSettingsAsync);
+        SetOrChangePinCommand = new AsyncRelayCommand(SetOrChangePinAsync);
+        RemovePinCommand = new AsyncRelayCommand(RemovePinAsync);
+        RefreshAuditLogCommand = new AsyncRelayCommand(LoadAuditLogAsync);
     }
 
     public override async Task InitializeAsync(object? parameter = null)
@@ -405,6 +444,9 @@ public class SettingsViewModel : ViewModelBase
         await RefreshHealthAndMetricsAsync();
         await LoadBackupsAsync();
         await RefreshProtectionStatusAsync();
+        await LoadAuditLogAsync();
+        OnPropertyChanged(nameof(HasPinConfigured));
+        OnPropertyChanged(nameof(PinStatusText));
     }
 
     private void LoadSettings()
@@ -921,6 +963,7 @@ public class SettingsViewModel : ViewModelBase
         WhatsAppMessageTemplate = prefs.WhatsAppMessageTemplate;
         WhatsAppShowFirstUseExplanation = prefs.WhatsAppShowFirstUseExplanation;
         SharedPdfRetentionDays = prefs.SharedPdfRetentionDays;
+        AutoLockMinutes = prefs.AutoLockMinutes;
         SelectedDefaultPrinter = string.IsNullOrWhiteSpace(prefs.DefaultPrinterName)
             ? "(System Print Dialog)"
             : prefs.DefaultPrinterName;
@@ -945,11 +988,16 @@ public class SettingsViewModel : ViewModelBase
                 : WhatsAppMessageTemplate.Trim();
             prefs.WhatsAppShowFirstUseExplanation = WhatsAppShowFirstUseExplanation;
             prefs.SharedPdfRetentionDays = SharedPdfRetentionDays;
+            prefs.AutoLockMinutes = AutoLockMinutes;
             prefs.DefaultPrinterName = string.IsNullOrWhiteSpace(SelectedDefaultPrinter) || SelectedDefaultPrinter == "(System Print Dialog)"
                 ? null
                 : SelectedDefaultPrinter;
 
             await _preferencesService.SavePreferencesAsync(prefs);
+            if (_auditService != null)
+            {
+                await _auditService.RecordAsync("SettingsChanged", "Preferences");
+            }
             await RefreshProtectionStatusAsync();
             _dialogService.ShowInformation("Layout Saved", "Prescription layout and print defaults have been saved.");
         }
@@ -968,6 +1016,96 @@ public class SettingsViewModel : ViewModelBase
         IsProtected = report.IsProtected;
         ProtectionStatusSummary = report.StatusSummary;
         ProtectionWarningMessage = report.WarningMessage;
+    }
+
+    private async Task SetOrChangePinAsync()
+    {
+        if (_pinLockService == null) return;
+        if (string.IsNullOrWhiteSpace(NewPinInput) || NewPinInput.Trim().Length < 4)
+        {
+            _dialogService.ShowWarning("Invalid PIN", "PIN / password must be at least 4 characters.");
+            return;
+        }
+        if (NewPinInput.Trim() != ConfirmPinInput.Trim())
+        {
+            _dialogService.ShowWarning("PIN Mismatch", "New PIN and confirmation do not match.");
+            return;
+        }
+
+        var result = HasPinConfigured
+            ? await _pinLockService.ChangePinAsync(CurrentPinInput, NewPinInput)
+            : await _pinLockService.SetPinAsync(NewPinInput);
+
+        if (!result.Success)
+        {
+            _dialogService.ShowError("PIN Update Failed", result.ErrorMessage ?? "Could not update PIN.");
+            return;
+        }
+
+        if (_preferencesService != null)
+        {
+            var prefs = _preferencesService.GetPreferences();
+            prefs.AutoLockMinutes = AutoLockMinutes;
+            await _preferencesService.SavePreferencesAsync(prefs);
+        }
+
+        CurrentPinInput = string.Empty;
+        NewPinInput = string.Empty;
+        ConfirmPinInput = string.Empty;
+        OnPropertyChanged(nameof(HasPinConfigured));
+        OnPropertyChanged(nameof(PinStatusText));
+        await LoadAuditLogAsync();
+
+        _dialogService.ShowInformation(
+            "Save Your One-Time Recovery Code",
+            $"Application PIN saved.\n\nSave this one-time recovery code in a safe place:\n\n{result.RecoveryCode}\n\nNote: The PIN protects access to the DoctorRx app UI, not the underlying SQLite database file.");
+    }
+
+    private async Task RemovePinAsync()
+    {
+        if (_pinLockService == null || !HasPinConfigured) return;
+        bool ok = await _pinLockService.RemovePinAsync(CurrentPinInput);
+        if (!ok)
+        {
+            _dialogService.ShowError("Remove PIN Failed", "Current PIN is incorrect.");
+            return;
+        }
+
+        CurrentPinInput = string.Empty;
+        NewPinInput = string.Empty;
+        ConfirmPinInput = string.Empty;
+        OnPropertyChanged(nameof(HasPinConfigured));
+        OnPropertyChanged(nameof(PinStatusText));
+        await LoadAuditLogAsync();
+        _dialogService.ShowInformation("PIN Removed", "Application PIN lock has been disabled.");
+    }
+
+    private async Task LoadAuditLogAsync()
+    {
+        if (_auditService == null) return;
+        try
+        {
+            var types = await _auditService.GetEventTypesAsync();
+            var prev = SelectedAuditEventType;
+            AuditEventTypes.Clear();
+            AuditEventTypes.Add("All");
+            foreach (var t in types) AuditEventTypes.Add(t);
+            _selectedAuditEventType = AuditEventTypes.Contains(prev) ? prev : "All";
+            OnPropertyChanged(nameof(SelectedAuditEventType));
+
+            var events = await _auditService.QueryAsync(new AuditQueryCriteria(
+                FromDate: AuditFromDate.HasValue ? DateOnly.FromDateTime(AuditFromDate.Value) : null,
+                ToDate: AuditToDate.HasValue ? DateOnly.FromDateTime(AuditToDate.Value) : null,
+                EventType: SelectedAuditEventType,
+                PageSize: 100));
+
+            AuditEvents.Clear();
+            foreach (var ev in events) AuditEvents.Add(ev);
+        }
+        catch
+        {
+            // Keep UI responsive if audit query fails
+        }
     }
 
     private static BitmapImage? BytesToBitmapImage(byte[]? bytes)

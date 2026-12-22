@@ -64,6 +64,7 @@ public class WhatsAppShareService : IWhatsAppShareService
     private readonly IUriLauncher _uriLauncher;
     private readonly IClock _clock;
     private readonly ILogger<WhatsAppShareService> _logger;
+    private readonly IAuditService? _auditService;
 
     public WhatsAppShareService(
         IAppPaths appPaths,
@@ -74,7 +75,8 @@ public class WhatsAppShareService : IWhatsAppShareService
         ILogger<WhatsAppShareService> logger,
         IBrandingImageService? brandingImageService = null,
         IClipboardFileService? clipboard = null,
-        IUriLauncher? uriLauncher = null)
+        IUriLauncher? uriLauncher = null,
+        IAuditService? auditService = null)
     {
         _appPaths = appPaths;
         _preferencesService = preferencesService;
@@ -85,6 +87,7 @@ public class WhatsAppShareService : IWhatsAppShareService
         _brandingImageService = brandingImageService;
         _clipboard = clipboard ?? new WpfClipboardFileService();
         _uriLauncher = uriLauncher ?? new ShellUriLauncher();
+        _auditService = auditService;
     }
 
     public bool CanShareStatus(PrescriptionStatus status) =>
@@ -270,8 +273,11 @@ public class WhatsAppShareService : IWhatsAppShareService
                 _uriLauncher.TryLaunch(launchedUri);
             }
 
-            // 5. Log "share started" with PrescriptionId ONLY (zero phone numbers or patient details, never "sent")
-            _logger.LogInformation("WhatsApp share started for PrescriptionId {PrescriptionId}", prescription.Id);
+            // 5. Record "WhatsAppShareStarted" audit event with PrescriptionId ONLY (zero phone numbers or patient details, never "sent")
+            if (_auditService != null)
+            {
+                await _auditService.RecordAsync("WhatsAppShareStarted", "Prescription", prescription.Id.ToString());
+            }
 
             return new WhatsAppShareResult(
                 Outcome: WhatsAppShareOutcome.Started,

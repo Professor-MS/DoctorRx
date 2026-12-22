@@ -36,6 +36,54 @@ namespace DoctorRx.Infrastructure.Migrations
                     b.ToTable("AppMetas", (string)null);
                 });
 
+            modelBuilder.Entity("DoctorRx.Domain.Entities.AuditEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Actor")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AppVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EntityId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UtcTimestamp")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UtcTimestamp")
+                        .HasDatabaseName("IX_AuditEvents_UtcTimestamp");
+
+                    b.HasIndex("EventType", "UtcTimestamp")
+                        .HasDatabaseName("IX_AuditEvents_EventType_UtcTimestamp");
+
+                    b.ToTable("AuditEvents", (string)null);
+                });
+
             modelBuilder.Entity("DoctorRx.Domain.Entities.Doctor", b =>
                 {
                     b.Property<int>("Id")

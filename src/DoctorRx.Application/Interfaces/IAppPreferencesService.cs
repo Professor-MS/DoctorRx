@@ -46,6 +46,11 @@ public class AppPreferences
     public string WhatsAppMessageTemplate { get; set; } = "Prescription {RxNumber} issued on {Date} by {ClinicName}.";
     public bool WhatsAppShowFirstUseExplanation { get; set; } = true;
     public int SharedPdfRetentionDays { get; set; } = 7;
+
+    // Application PIN / Auto-Lock Settings (Part I)
+    public string? PinHash { get; set; }
+    public string? RecoveryCodeHash { get; set; }
+    public int AutoLockMinutes { get; set; } = 5;
 }
 
 public interface IAppPreferencesService

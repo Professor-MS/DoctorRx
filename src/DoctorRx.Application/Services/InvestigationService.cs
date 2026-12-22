@@ -256,6 +256,7 @@ public class InvestigationService : IInvestigationService
 
                 request.Seal();
                 await uow.Investigations.UpdateAsync(request, cancellationToken);
+                uow.RecordAuditEvent("InvestigationCreated", "InvestigationRequest", request.Id.ToString());
                 await uow.CommitAsync(cancellationToken);
 
                 await tx.CommitAsync(cancellationToken);
@@ -304,6 +305,7 @@ public class InvestigationService : IInvestigationService
                 }
 
                 request.Cancel(reason, _clock.UtcNow);
+                uow.RecordAuditEvent("InvestigationCancelled", "InvestigationRequest", id.ToString());
                 await uow.CommitAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
 
