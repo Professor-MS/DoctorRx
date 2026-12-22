@@ -514,8 +514,10 @@ public class PrintRenderTests
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
 
-                long peakWorkingSetBytes = 0;
                 var proc = System.Diagnostics.Process.GetCurrentProcess();
+                proc.Refresh();
+                long baselineWorkingSetBytes = proc.WorkingSet64;
+                long peakWorkingSetBytes = baselineWorkingSetBytes;
 
                 await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
                     doc30,
@@ -532,11 +534,12 @@ public class PrintRenderTests
 
                 proc.Refresh();
                 peakWorkingSetBytes = Math.Max(peakWorkingSetBytes, proc.WorkingSet64);
+                long deltaWorkingSetBytes = peakWorkingSetBytes - baselineWorkingSetBytes;
                 long fileBytes = new FileInfo(tempPdf).Length;
-                _output.WriteLine($"[30-Page A4 Memory] Pages: {doc30.Pages.Count} | PDF size: {fileBytes / (1024.0 * 1024.0):F2} MB | Peak WorkingSet: {peakWorkingSetBytes / (1024.0 * 1024.0):F1} MB");
+                _output.WriteLine($"[30-Page A4 Memory] Pages: {doc30.Pages.Count} | PDF size: {fileBytes / (1024.0 * 1024.0):F2} MB | Peak WorkingSet: {peakWorkingSetBytes / (1024.0 * 1024.0):F1} MB | Delta WorkingSet: {deltaWorkingSetBytes / (1024.0 * 1024.0):F1} MB");
 
-                // 30 uncompressed A4 300-DPI RGB+PBGRA frames would be >1.8 GB; per-page compression keeps working set well below 700 MB
-                Assert.True(peakWorkingSetBytes < 700L * 1024 * 1024, $"Peak working set {peakWorkingSetBytes / (1024.0 * 1024.0):F1} MB exceeded 700 MB");
+                // 30 uncompressed A4 300-DPI RGB+PBGRA frames would add >1.8 GB; per-page compression keeps delta well below 350 MB
+                Assert.True(deltaWorkingSetBytes < 350L * 1024 * 1024, $"Peak working set delta {deltaWorkingSetBytes / (1024.0 * 1024.0):F1} MB exceeded 350 MB");
             });
         }
         finally
