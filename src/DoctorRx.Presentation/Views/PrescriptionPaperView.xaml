@@ -77,7 +77,7 @@
                 <Border Grid.Column="0" Width="26" Height="26" Background="{StaticResource PrimaryTealUltraLightBrush}" CornerRadius="13" VerticalAlignment="Center">
                     <TextBlock Text="Rx" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="{StaticResource FontSizeCaption}" />
                 </Border>
-                <TextBlock Grid.Column="1" Text="Prescribed Medications" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                <TextBlock Grid.Column="1" Text="Rx" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
             </Grid>
 
             <ItemsControl x:Name="MedicinesItemsControl">
@@ -88,22 +88,18 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="28" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding SortOrder, StringFormat='{}{0}.'}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="{StaticResource FontSizeBody}" />
-                                <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Form}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,4,0" />
-                                        <TextBlock Text="{Binding MedicineName}" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding Strength}" FontWeight="SemiBold" Foreground="{StaticResource SlateMediumBrush}" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding GenericName, StringFormat='({0})'}" Style="{StaticResource BodyMuted}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding FormattedDirections}" FontWeight="Medium" Foreground="{StaticResource SlateDarkBrush}" Margin="0,2,0,0" />
-                                    <TextBlock Text="{Binding Instructions}" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="{StaticResource FontSizeBodyMuted}" Margin="0,2,0,0"
+                                <StackPanel Grid.Column="1">
+                                    <WrapPanel>
+                                        <TextBlock Text="{Binding FormattedHeading}" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding FormattedGenericSuffix}" Style="{StaticResource BodyMuted}" VerticalAlignment="Center"
+                                                   Visibility="{Binding FormattedGenericSuffix, Converter={StaticResource BoolToVisConverter}}" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding FormattedDirections}" FontWeight="Medium" Foreground="{StaticResource SlateDarkBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                behaviors:AutoFlowDirection.IsEnabled="True"
-                                               Visibility="{Binding Instructions, Converter={StaticResource BoolToVisConverter}}" />
+                                               Visibility="{Binding FormattedDirections, Converter={StaticResource BoolToVisConverter}}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{Binding Duration}" FontWeight="SemiBold" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Top" />
                             </Grid>
                         </Border>
                     </DataTemplate>

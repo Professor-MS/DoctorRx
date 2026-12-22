@@ -23,6 +23,8 @@ public partial class PrintPreviewWindow : Window
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
     private readonly IWhatsAppShareService? _whatsAppShareService;
+    private readonly IQuickPhrasesService? _quickPhrasesService;
+    private IReadOnlyList<string>? _savedQuickPhrases;
     private byte[]? _logoBytes;
     private byte[]? _signatureBytes;
     private FixedDocument? _currentDocument;
@@ -47,12 +49,14 @@ public partial class PrintPreviewWindow : Window
         IPrintManager? printManager = null,
         IAppPreferencesService? preferencesService = null,
         IBrandingImageService? brandingImageService = null,
-        IWhatsAppShareService? whatsAppShareService = null)
+        IWhatsAppShareService? whatsAppShareService = null,
+        IQuickPhrasesService? quickPhrasesService = null)
     {
         InitializeComponent();
         _prescription = prescription;
         _printManager = printManager ?? new PrintManager();
         _preferencesService = preferencesService;
+        _quickPhrasesService = quickPhrasesService;
         _brandingImageService = brandingImageService;
         _whatsAppShareService = whatsAppShareService;
 
@@ -271,7 +275,7 @@ public partial class PrintPreviewWindow : Window
             return;
         }
 
-        _currentDocument = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins, _logoBytes, _signatureBytes);
+        _currentDocument = BuildCurrentDocument(paperSize, margins);
 
         for (int i = 0; i < _currentDocument.Pages.Count; i++)
         {
@@ -368,13 +372,30 @@ public partial class PrintPreviewWindow : Window
     private void OnZoomOutClicked(object sender, RoutedEventArgs e) => SetZoom(_currentZoom - 0.15);
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();
 
+    private FixedDocument BuildCurrentDocument(PrintPaperSize paperSize, Thickness margins)
+    {
+        var adviceLang = _preferencesService?.GetPreferences().PrintedAdviceLanguage ?? PrintedAdviceLanguage.AsEntered;
+        if (_savedQuickPhrases == null && _quickPhrasesService != null)
+        {
+            _savedQuickPhrases = _quickPhrasesService.GetQuickPhrasesAsync().GetAwaiter().GetResult();
+        }
+        return PrescriptionDocumentBuilder.Build(
+            _prescription!,
+            paperSize,
+            margins,
+            _logoBytes,
+            _signatureBytes,
+            adviceLang,
+            _savedQuickPhrases);
+    }
+
     private void OnPrintClicked(object sender, RoutedEventArgs e)
     {
         if (_prescription == null) return;
 
         var paperSize = GetSelectedPaperSize();
         var margins = GetSelectedMargins();
-        var doc = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins, _logoBytes, _signatureBytes);
+        var doc = BuildCurrentDocument(paperSize, margins);
         var options = new PrintOptions(
             PaperSize: paperSize,
             Margins: margins,
@@ -426,7 +447,7 @@ public partial class PrintPreviewWindow : Window
 
             var paperSize = GetSelectedPaperSize();
             var margins = GetSelectedMargins();
-            var doc = PrescriptionDocumentBuilder.Build(_prescription, paperSize, margins, _logoBytes, _signatureBytes);
+            var doc = BuildCurrentDocument(paperSize, margins);
             var progress = new Progress<int>(p => PdfProgressBar.Value = p);
 
             await ImagePdfWriter.ExportFixedDocumentToPdfAsync(

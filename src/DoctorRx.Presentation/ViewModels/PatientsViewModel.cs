@@ -235,8 +235,18 @@ public class PatientsViewModel : ViewModelBase
     public string? FormPhone
     {
         get => _formPhone;
-        set => SetProperty(ref _formPhone, value);
+        set
+        {
+            if (SetProperty(ref _formPhone, value))
+            {
+                OnPropertyChanged(nameof(PhoneValidationHint));
+                OnPropertyChanged(nameof(HasPhoneValidationHint));
+            }
+        }
     }
+
+    public string? PhoneValidationHint => DoctorRx.Application.Common.PhoneNormalizer.GetSoftValidationWarning(FormPhone);
+    public bool HasPhoneValidationHint => !string.IsNullOrEmpty(PhoneValidationHint);
 
     public string? FormAddress
     {

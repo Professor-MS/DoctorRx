@@ -33,33 +33,28 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Navigation Tabs -->
+            <!-- Navigation Tabs (D2.6: Doctor & Clinic, Prescription Layout, Backups & Data) -->
             <Border Background="White" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,24">
                 <StackPanel Orientation="Horizontal">
-                    <RadioButton Content="Database &amp; Backups" IsChecked="{Binding IsTabDatabase, Mode=OneWay}"
+                    <RadioButton Content="Doctor &amp; Clinic" IsChecked="{Binding IsTabDoctorAndClinic, Mode=OneWay}"
                                  Command="{Binding SelectTabCommand}" CommandParameter="0"
                                  Style="{StaticResource SegmentTabRadioButton}"
                                  Padding="16,10" FontWeight="SemiBold"
-                                 AutomationProperties.Name="Database and Backups Tab" />
-                    <RadioButton Content="Doctor Profile" IsChecked="{Binding IsTabDoctor, Mode=OneWay}"
+                                 AutomationProperties.Name="Doctor and Clinic Tab" />
+                    <RadioButton Content="Prescription Layout" IsChecked="{Binding IsTabLayout, Mode=OneWay}"
                                  Command="{Binding SelectTabCommand}" CommandParameter="1"
                                  Style="{StaticResource SegmentTabRadioButton}"
                                  Padding="16,10" FontWeight="SemiBold"
-                                 AutomationProperties.Name="Doctor Profile Tab" />
-                    <RadioButton Content="Clinic Branding" IsChecked="{Binding IsTabBranding, Mode=OneWay}"
+                                 AutomationProperties.Name="Prescription Layout Tab" />
+                    <RadioButton Content="Backups &amp; Data" IsChecked="{Binding IsTabDatabase, Mode=OneWay}"
                                  Command="{Binding SelectTabCommand}" CommandParameter="2"
                                  Style="{StaticResource SegmentTabRadioButton}"
                                  Padding="16,10" FontWeight="SemiBold"
-                                 AutomationProperties.Name="Clinic Branding Tab" />
-                    <RadioButton Content="Prescription Layout" IsChecked="{Binding IsTabLayout, Mode=OneWay}"
-                                 Command="{Binding SelectTabCommand}" CommandParameter="3"
-                                 Style="{StaticResource SegmentTabRadioButton}"
-                                 Padding="16,10" FontWeight="SemiBold"
-                                 AutomationProperties.Name="Prescription Layout Tab" />
+                                 AutomationProperties.Name="Backups and Data Tab" />
                 </StackPanel>
             </Border>
 
-            <!-- ==================== TAB 0: DATABASE & BACKUPS ==================== -->
+            <!-- ==================== TAB 2: BACKUPS & DATA ==================== -->
             <StackPanel Visibility="{Binding IsTabDatabase, Converter={StaticResource BoolToVisConverter}}">
                 <!-- Protection Status Banner -->
                 <Border Background="#F8FAFC" BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,16">
@@ -86,18 +81,6 @@
                                 <TextBlock Text="{Binding HealthSummary}" Foreground="White" FontSize="11" FontWeight="SemiBold" />
                             </Border>
                         </StackPanel>
-
-                        <Button Grid.Column="1" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding RunFullIntegrityCheckCommand}"
-                                IsEnabled="{Binding IsRunningHealthCheck, Converter={StaticResource InverseBoolConverter}}"
-                                Padding="12,6"
-                                ToolTip="Run SQLite PRAGMA integrity_check and search index token validation"
-                                AutomationProperties.Name="Run Full Integrity Check Button">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconShield}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource SlateDarkBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="Run Integrity Check" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
                     </Grid>
 
                     <Separator Background="{StaticResource SlateBorderBrush}" Margin="0,0,0,16" />
@@ -105,26 +88,38 @@
                     <!-- Metrics Grid -->
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,16,0">
-                            <TextBlock Text="DATABASE FILE LOCATION" Style="{StaticResource CaptionMuted}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding DatabasePath}" Foreground="{StaticResource SlateDarkBrush}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Margin="0,0,16,0">
                             <TextBlock Text="DATABASE SIZE" Style="{StaticResource CaptionMuted}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding DatabaseSizeText}" Foreground="{StaticResource SlateDarkestBrush}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Grid.Column="1">
                             <TextBlock Text="DRIVE FREE SPACE" Style="{StaticResource CaptionMuted}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding FreeSpaceText}" Foreground="{StaticResource SlateDarkestBrush}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0" />
                         </StackPanel>
                     </Grid>
+
+                    <Expander Header="Advanced" IsExpanded="False" Margin="0,14,0,0" Foreground="{StaticResource SlateDarkBrush}" FontWeight="SemiBold">
+                        <StackPanel Margin="0,10,0,0">
+                            <TextBlock Text="DATABASE FILE LOCATION" Style="{StaticResource CaptionMuted}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding DatabasePath}" Foreground="{StaticResource SlateDarkBrush}" FontSize="{StaticResource FontSizeCaption}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                            <Button Style="{StaticResource SecondaryButton}"
+                                    Command="{Binding RunFullIntegrityCheckCommand}"
+                                    IsEnabled="{Binding IsRunningHealthCheck, Converter={StaticResource InverseBoolConverter}}"
+                                    HorizontalAlignment="Left" Padding="12,6"
+                                    ToolTip="Run SQLite PRAGMA integrity_check and search index token validation"
+                                    AutomationProperties.Name="Run Full Integrity Check Button">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconShield}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource SlateDarkBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="Run Integrity Check" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </Border>
 
@@ -231,21 +226,19 @@
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <Border Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="4" Padding="6,1"
                                                         Visibility="{Binding IsVerified, Converter={StaticResource BoolToVisConverter}}">
-                                                    <TextBlock Text="Verified Archive" FontSize="10" FontWeight="SemiBold" Foreground="#059669" />
+                                                    <TextBlock Text="Verified" FontSize="10" FontWeight="SemiBold" Foreground="#059669" />
                                                 </Border>
                                             </StackPanel>
                                         </StackPanel>
 
-                                        <!-- Date -->
+                                        <!-- Local Date/Time -->
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0">
-                                            <TextBlock Text="{Binding CreatedAtUtc, StringFormat='{}{0:yyyy-MM-dd h:mm tt}'}" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource SlateDarkBrush}" />
-                                            <TextBlock Text="UTC Timestamp" FontSize="10" Foreground="{StaticResource SlateLightBrush}" />
+                                            <TextBlock Text="{Binding CreatedAtLocal, StringFormat='{}{0:dd MMM yyyy h:mm tt}'}" FontSize="{StaticResource FontSizeCaption}" Foreground="{StaticResource SlateDarkBrush}" />
                                         </StackPanel>
 
                                         <!-- Size -->
                                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
                                             <TextBlock Text="{Binding FileSizeBytes, Converter={StaticResource FileSizeConverter}}" FontSize="{StaticResource FontSizeCaption}" FontWeight="SemiBold" Foreground="{StaticResource SlateDarkBrush}" />
-                                            <TextBlock Text="ZIP Container" FontSize="10" Foreground="{StaticResource SlateLightBrush}" />
                                         </StackPanel>
 
                                         <!-- Actions -->
@@ -367,8 +360,9 @@
             </Border>
             </StackPanel>
 
-            <!-- ==================== TAB 1: DOCTOR PROFILE ==================== -->
-            <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabDoctor, Converter={StaticResource BoolToVisConverter}}">
+            <!-- ==================== TAB 0: DOCTOR & CLINIC ==================== -->
+            <StackPanel Visibility="{Binding IsTabDoctorAndClinic, Converter={StaticResource BoolToVisConverter}}">
+            <Border Style="{StaticResource CardContainer}" Margin="0,0,0,20">
                 <StackPanel>
                     <TextBlock Text="Doctor Profile" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,6" />
                     <TextBlock Text="Changes apply to new prescriptions. Previously issued prescriptions remain unchanged." Style="{StaticResource BodyMuted}" Margin="0,0,0,16" />
@@ -441,8 +435,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- ==================== TAB 2: CLINIC BRANDING ==================== -->
-            <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabBranding, Converter={StaticResource BoolToVisConverter}}">
+            <!-- Clinic Branding inside Doctor & Clinic Tab -->
+            <Border Style="{StaticResource CardContainer}">
                 <StackPanel>
                     <TextBlock Text="Clinic Branding" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,6" />
                     <TextBlock Text="Logos and signatures are downscaled (max 500 KB) and stored inside the database as versioned snapshots." Style="{StaticResource BodyMuted}" Margin="0,0,0,16" />
@@ -515,8 +509,9 @@
                     <Button Content="Save Clinic Branding" Command="{Binding SaveClinicBrandingCommand}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="20,8" />
                 </StackPanel>
             </Border>
+            </StackPanel>
 
-            <!-- ==================== TAB 3: PRESCRIPTION LAYOUT ==================== -->
+            <!-- ==================== TAB 1: PRESCRIPTION LAYOUT ==================== -->
             <Border Style="{StaticResource CardContainer}" Visibility="{Binding IsTabLayout, Converter={StaticResource BoolToVisConverter}}">
                 <StackPanel>
                     <TextBlock Text="Prescription Layout &amp; Print Defaults" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,16" />
@@ -544,6 +539,16 @@
                             </ComboBox>
                         </StackPanel>
                     </Grid>
+
+                    <StackPanel Margin="0,0,0,12">
+                        <TextBlock Text="Printed Advice Language (for bilingual quick phrases)" Style="{StaticResource CaptionMuted}" />
+                        <ComboBox SelectedIndex="{Binding SelectedAdviceLanguageIndex}" Margin="0,4,0,0" Padding="8,6" Width="280" HorizontalAlignment="Left">
+                            <ComboBoxItem Content="As entered" />
+                            <ComboBoxItem Content="Urdu + English" />
+                            <ComboBoxItem Content="Urdu only" />
+                            <ComboBoxItem Content="English only" />
+                        </ComboBox>
+                    </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12" Visibility="{Binding IsCustomPaperSize, Converter={StaticResource BoolToVisConverter}}">
                         <StackPanel Margin="0,0,12,0">

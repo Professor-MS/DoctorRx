@@ -103,19 +103,24 @@
                 <StackPanel HorizontalAlignment="Stretch" Margin="0,0,0,24">
 
                     <!-- 1. PATIENT INFORMATION CARD -->
-                    <Border Style="{StaticResource CardContainer}" Padding="16,14" Margin="0,0,0,16">
+                    <Border Style="{StaticResource CardContainer}" Padding="14,10" Margin="0,0,0,14">
                         <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <TextBlock Text="PATIENT INFORMATION" Style="{StaticResource CaptionMuted}" FontWeight="Bold" VerticalAlignment="Center" />
-                                <Button Content="Change Patient" Command="{Binding ChangePatientCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right"
-                                        Visibility="{Binding HasSelectedPatient, Converter={StaticResource BoolToVisConverter}}" Padding="12,4" FontSize="12" />
+                            <!-- Collapsed one-line summary when patient is selected -->
+                            <Grid Visibility="{Binding HasSelectedPatient, Converter={StaticResource BoolToVisConverter}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding CollapsedPatientLine}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource SlateDarkestBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Column="1" Content="Change" Command="{Binding ChangePatientCommand}" Style="{StaticResource SecondaryButton}" Padding="12,4" FontSize="12" Margin="10,0,0,0" />
                             </Grid>
 
-                            <!-- If No Patient Selected: Search Field & Suggestions Dropdown -->
+                            <!-- If No Patient Selected: Search Field & up to 3 Recent Patients -->
                             <StackPanel Visibility="{Binding HasSelectedPatient, Converter={StaticResource InverseBoolToVisConverter}}">
+                                <TextBlock Text="PATIENT" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,6" />
                                 <TextBox Text="{Binding PatientSearchQuery, UpdateSourceTrigger=PropertyChanged}" 
                                          Style="{StaticResource SearchBox}" 
-                                         Tag="Search patient by name, MR number, or phone..." 
+                                         Tag="Search patient by name, record #, or phone..." 
                                          AutomationProperties.Name="Patient Search Box" />
 
                                 <!-- Dropdown Search Suggestions -->
@@ -134,13 +139,11 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
 
-                                                            <!-- MRN Badge -->
                                                             <Border Grid.Column="0" Background="#F0FDFA" BorderBrush="{StaticResource PrimaryTealLightBrush}" 
                                                                     BorderThickness="1" CornerRadius="4" Padding="7,4" Margin="0,0,10,0" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding RecordNumber}" FontWeight="Bold" FontSize="11" Foreground="{StaticResource PrimaryTealDarkBrush}" FontFamily="Consolas, Segoe UI" />
                                                             </Border>
 
-                                                            <!-- Demographics -->
                                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource SlateDarkestBrush}" />
                                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
@@ -150,7 +153,6 @@
                                                                 </StackPanel>
                                                             </StackPanel>
 
-                                                            <!-- Select Button -->
                                                             <Button Grid.Column="2" 
                                                                     Content="Select" 
                                                                     Command="{Binding DataContext.SelectPatientCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
@@ -166,27 +168,6 @@
                                     </ScrollViewer>
                                 </Border>
                             </StackPanel>
-
-                            <!-- Selected Patient Summary Card -->
-                            <Border Background="{StaticResource SlateBackgroundBrush}" BorderBrush="{StaticResource SlateBorderLightBrush}" BorderThickness="1" CornerRadius="6" Padding="14,10"
-                                    Visibility="{Binding HasSelectedPatient, Converter={StaticResource BoolToVisConverter}}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding PatientDisplayName}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,10,0" />
-                                        <Border Background="{StaticResource PrimaryTealUltraLightBrush}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{Binding PatientMrn}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="11" />
-                                        </Border>
-                                        <TextBlock Text="{Binding PatientAgeGender}" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBlock Text="•" Foreground="{StaticResource SlateLightBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBlock Text="{Binding PatientPhone}" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{Binding RequestDate, StringFormat='Order Date: {0:dd MMM yyyy}'}" Style="{StaticResource CaptionMuted}" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -212,92 +193,96 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Row 1: Test Name & Category -->
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2.2*" MinWidth="220" />
-                                    <ColumnDefinition Width="14" />
-                                    <ColumnDefinition Width="1.2*" MinWidth="160" />
-                                </Grid.ColumnDefinitions>
+                            <!-- Row 1: Test Name -->
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="Investigation / Test Name *" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding EditorInvestigationName, UpdateSourceTrigger=PropertyChanged}" 
+                                         Style="{StaticResource SearchBox}" 
+                                         Tag="Enter Investigation / Test Name * (e.g. Chest X-Ray PA, Complete Blood Count, USG Abdomen)" 
+                                         AutomationProperties.Name="Investigation Name Input" />
+                            </StackPanel>
 
-                                <!-- Test / Investigation Name Input -->
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Investigation / Test Name *" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding EditorInvestigationName, UpdateSourceTrigger=PropertyChanged}" 
-                                             Style="{StaticResource SearchBox}" 
-                                             Tag="Enter Investigation / Test Name * (e.g. Chest X-Ray PA, Complete Blood Count, USG Abdomen)" 
-                                             AutomationProperties.Name="Investigation Name Input" />
-                                </StackPanel>
-
-                                <!-- Category Selection -->
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Diagnostic Category" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding AvailableCategories}" 
-                                              SelectedItem="{Binding EditorCategory, Mode=TwoWay}"
-                                              Height="38" VerticalContentAlignment="Center"
-                                              AutomationProperties.Name="Investigation Category ComboBox" />
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- Quick Category Selection Chips -->
+                            <!-- Category Chips (single category selector with vector icons) -->
                             <WrapPanel Margin="0,0,0,12">
-                                <TextBlock Text="Quick Categories:" Style="{StaticResource CaptionMuted}" VerticalAlignment="Center" Margin="0,0,8,4" />
-                                <Button Content="🔬 Laboratory" Command="{Binding SelectCategoryChipCommand}" CommandParameter="Laboratory" Style="{StaticResource SecondaryButton}" Padding="7,2" Margin="0,0,6,4" FontSize="11" />
-                                <Button Content="🩻 Radiology &amp; Imaging" Command="{Binding SelectCategoryChipCommand}" CommandParameter="Radiology &amp; Imaging" Style="{StaticResource SecondaryButton}" Padding="7,2" Margin="0,0,6,4" FontSize="11" />
-                                <Button Content="❤️ Cardiology &amp; Diagnostics" Command="{Binding SelectCategoryChipCommand}" CommandParameter="Cardiology &amp; Diagnostics" Style="{StaticResource SecondaryButton}" Padding="7,2" Margin="0,0,6,4" FontSize="11" />
-                                <Button Content="📋 Other Diagnostics" Command="{Binding SelectCategoryChipCommand}" CommandParameter="Other Diagnostics" Style="{StaticResource SecondaryButton}" Padding="7,2" Margin="0,0,6,4" FontSize="11" />
+                                <TextBlock Text="Category:" Style="{StaticResource CaptionMuted}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,4" />
+                                <Button Command="{Binding SelectCategoryChipCommand}" CommandParameter="Laboratory" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,4" FontSize="11.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconFlask}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Laboratory" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding SelectCategoryChipCommand}" CommandParameter="Radiology &amp; Imaging" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,4" FontSize="11.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconZoomFit}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Radiology &amp; Imaging" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding SelectCategoryChipCommand}" CommandParameter="Cardiology &amp; Diagnostics" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,4" FontSize="11.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconRxCross}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Cardiology &amp; Diagnostics" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding SelectCategoryChipCommand}" CommandParameter="Other Diagnostics" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,4" FontSize="11.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IconInfo}" Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Other Diagnostics" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="{Binding EditorCategory, StringFormat='Selected: {0}'}" Style="{StaticResource CaptionMuted}" VerticalAlignment="Center" Margin="8,0,0,4" />
                             </WrapPanel>
 
-                            <!-- Row 2: Anatomical Site / Specimen & Protocol / Fasting Directives -->
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" MinWidth="180" />
-                                    <ColumnDefinition Width="14" />
-                                    <ColumnDefinition Width="*" MinWidth="180" />
-                                </Grid.ColumnDefinitions>
+                            <!-- Optional Details under one collapsed Expander -->
+                            <Expander Header="More details (optional)" IsExpanded="False" Margin="0,0,0,12" Foreground="{StaticResource SlateDarkBrush}" FontWeight="SemiBold">
+                                <StackPanel Margin="0,10,0,0">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MinWidth="180" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="*" MinWidth="180" />
+                                        </Grid.ColumnDefinitions>
 
-                                <!-- Anatomical Site / Target Region / Specimen -->
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Anatomical Site / Specimen (Optional)" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding EditorBodyPartOrSite, UpdateSourceTrigger=PropertyChanged}" 
-                                             Style="{StaticResource SearchBox}" 
-                                             Tag="e.g. Fasting Venous Blood, Chest, Urine, Right Knee, Abdomen, Cervical Spine" 
-                                             AutomationProperties.Name="Body Part Or Specimen Input" />
-                                    <WrapPanel Margin="0,4,0,0">
-                                        <Button Content="Blood" Command="{Binding SelectSiteChipCommand}" CommandParameter="Venous Blood" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Urine" Command="{Binding SelectSiteChipCommand}" CommandParameter="Midstream Urine" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Chest" Command="{Binding SelectSiteChipCommand}" CommandParameter="Chest" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Abdomen" Command="{Binding SelectSiteChipCommand}" CommandParameter="Whole Abdomen" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Spine" Command="{Binding SelectSiteChipCommand}" CommandParameter="Lumbar Spine" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Knee" Command="{Binding SelectSiteChipCommand}" CommandParameter="Knee Joint" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                    </WrapPanel>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Anatomical Site / Specimen" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding EditorBodyPartOrSite, UpdateSourceTrigger=PropertyChanged}" 
+                                                     Style="{StaticResource SearchBox}" 
+                                                     Tag="e.g. Fasting Venous Blood, Chest, Urine, Right Knee" 
+                                                     AutomationProperties.Name="Body Part Or Specimen Input" />
+                                            <WrapPanel Margin="0,4,0,0">
+                                                <Button Content="Blood" Command="{Binding SelectSiteChipCommand}" CommandParameter="Venous Blood" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Urine" Command="{Binding SelectSiteChipCommand}" CommandParameter="Midstream Urine" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Chest" Command="{Binding SelectSiteChipCommand}" CommandParameter="Chest" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Abdomen" Command="{Binding SelectSiteChipCommand}" CommandParameter="Whole Abdomen" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Spine" Command="{Binding SelectSiteChipCommand}" CommandParameter="Lumbar Spine" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Knee" Command="{Binding SelectSiteChipCommand}" CommandParameter="Knee Joint" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Views / Protocol / Fasting" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding EditorViewOrProtocol, UpdateSourceTrigger=PropertyChanged}" 
+                                                     Style="{StaticResource SearchBox}" 
+                                                     Tag="e.g. PA &amp; Lateral Views, 10-12h Fasting, Non-Contrast" 
+                                                     AutomationProperties.Name="Views Or Protocol Input" />
+                                            <WrapPanel Margin="0,4,0,0">
+                                                <Button Content="10-12h Fasting" Command="{Binding SelectProtocolChipCommand}" CommandParameter="10-12h Overnight Fasting" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="PA &amp; Lateral" Command="{Binding SelectProtocolChipCommand}" CommandParameter="PA &amp; Lateral Views" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Non-Contrast" Command="{Binding SelectProtocolChipCommand}" CommandParameter="Plain (Non-Contrast)" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="STAT / Urgent" Command="{Binding SelectProtocolChipCommand}" CommandParameter="STAT / Urgent" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                                <Button Content="Random" Command="{Binding SelectProtocolChipCommand}" CommandParameter="Random" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Clinical Notes / Specific Directives" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding EditorSpecificInstructions, UpdateSourceTrigger=PropertyChanged}" 
+                                                 Style="{StaticResource SearchBox}" 
+                                                 Tag="e.g. Rule out consolidation, Pre-op surgical workup" 
+                                                 AutomationProperties.Name="Specific Instructions Input" />
+                                    </StackPanel>
                                 </StackPanel>
-
-                                <!-- Views / Examination Protocol / Fasting Directive -->
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Views / Protocol / Fasting (Optional)" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
-                                    <TextBox Text="{Binding EditorViewOrProtocol, UpdateSourceTrigger=PropertyChanged}" 
-                                             Style="{StaticResource SearchBox}" 
-                                             Tag="e.g. PA &amp; Lateral Views, 10-12h Fasting, Non-Contrast, STAT, 2h Post-Prandial" 
-                                             AutomationProperties.Name="Views Or Protocol Input" />
-                                    <WrapPanel Margin="0,4,0,0">
-                                        <Button Content="10-12h Fasting" Command="{Binding SelectProtocolChipCommand}" CommandParameter="10-12h Overnight Fasting" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="PA &amp; Lateral" Command="{Binding SelectProtocolChipCommand}" CommandParameter="PA &amp; Lateral Views" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Non-Contrast" Command="{Binding SelectProtocolChipCommand}" CommandParameter="Plain (Non-Contrast)" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="STAT / Urgent" Command="{Binding SelectProtocolChipCommand}" CommandParameter="STAT / Urgent" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                        <Button Content="Random" Command="{Binding SelectProtocolChipCommand}" CommandParameter="Random" Style="{StaticResource SecondaryButton}" Padding="5,1" Margin="0,0,4,4" FontSize="10.5" />
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- Row 3: Specific Clinical Instructions / Reason -->
-                            <StackPanel Margin="0,0,0,14">
-                                <TextBlock Text="Specific Directives / Clinical Suspicion / Rule-Out (Optional)" Style="{StaticResource CaptionMuted}" FontWeight="Bold" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding EditorSpecificInstructions, UpdateSourceTrigger=PropertyChanged}" 
-                                         Style="{StaticResource SearchBox}" 
-                                         Tag="e.g. Rule out consolidation, Pre-op surgical workup, Baseline trend, Chronic pain evaluation" 
-                                         AutomationProperties.Name="Specific Instructions Input" />
-                            </StackPanel>
+                            </Expander>
 
                             <!-- Row 4: Submit / Add Button -->
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

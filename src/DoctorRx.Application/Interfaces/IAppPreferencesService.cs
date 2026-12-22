@@ -18,6 +18,14 @@ public enum PreferredMarginPreset
     Wide = 2
 }
 
+public enum PrintedAdviceLanguage
+{
+    AsEntered = 0,
+    UrduAndEnglish = 1,
+    UrduOnly = 2,
+    EnglishOnly = 3
+}
+
 public class AppPreferences
 {
     // Prescription Layout / Print Defaults
@@ -27,6 +35,7 @@ public class AppPreferences
     public PreferredMarginPreset MarginPreset { get; set; } = PreferredMarginPreset.Normal;
     public int DefaultCopies { get; set; } = 1;
     public string? DefaultPrinterName { get; set; }
+    public PrintedAdviceLanguage PrintedAdviceLanguage { get; set; } = PrintedAdviceLanguage.AsEntered;
 
     // Disaster Recovery & Reminder Settings
     public int ProtectionDaysThreshold { get; set; } = 7;

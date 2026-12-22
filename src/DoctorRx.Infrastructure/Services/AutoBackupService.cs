@@ -115,6 +115,15 @@ public class AutoBackupService : IAutoBackupService
     public async Task<BackupResult> RunAutoBackupAsync(CancellationToken cancellationToken = default)
     {
         var settings = GetSettings();
+        var existingStatus = GetStatus();
+        if (existingStatus.LastSuccessfulBackupUtc.HasValue &&
+            (_clock.UtcNow - existingStatus.LastSuccessfulBackupUtc.Value).TotalMinutes < 10 &&
+            !HasDatabaseChangedSince(existingStatus.LastSuccessfulBackupUtc.Value))
+        {
+            _logger.LogInformation("Skipping duplicate automatic backup within 10 minutes because database has not changed.");
+            return new BackupResult(true, existingStatus.LastBackupFilePath, "Skipped duplicate automatic backup (no data changes within 10 minutes).", null, existingStatus.LastBackupVerified);
+        }
+
         var primaryDir = string.IsNullOrWhiteSpace(settings.CustomPrimaryDirectory)
             ? _appPaths.AutoBackupsDirectory
             : settings.CustomPrimaryDirectory;
@@ -249,6 +258,24 @@ public class AutoBackupService : IAutoBackupService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not write to secondary backup destination {Dir}. Device may be unplugged or read-only.", secondaryDir);
+        }
+    }
+
+    private bool HasDatabaseChangedSince(DateTime sinceUtc)
+    {
+        try
+        {
+            var dbPath = _appPaths.DatabasePath;
+            if (File.Exists(dbPath) && File.GetLastWriteTimeUtc(dbPath) > sinceUtc)
+                return true;
+            var walPath = dbPath + "-wal";
+            if (File.Exists(walPath) && File.GetLastWriteTimeUtc(walPath) > sinceUtc)
+                return true;
+            return false;
+        }
+        catch
+        {
+            return true;
         }
     }
 

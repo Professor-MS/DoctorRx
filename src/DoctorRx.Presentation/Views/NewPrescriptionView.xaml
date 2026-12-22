@@ -234,6 +234,8 @@
                                         <StackPanel Grid.Column="3">
                                             <TextBlock Text="Phone (Optional)" Style="{StaticResource BodyMuted}" FontWeight="Medium" Margin="0,0,0,4" />
                                             <TextBox Text="{Binding NewPatientPhone, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SearchBox}" Tag="Phone (Optional)" AutomationProperties.Name="New Patient Phone" />
+                                            <TextBlock Text="{Binding NewPatientPhoneHint}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
+                                                       Visibility="{Binding HasNewPatientPhoneHint, Converter={StaticResource BoolToVisConverter}}" />
                                         </StackPanel>
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

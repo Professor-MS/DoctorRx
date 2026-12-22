@@ -475,6 +475,9 @@
         <Setter Property="UseLayoutRounding" Value="True" />
     </Style>
 
+    <!-- Implicit ComboBox style so every ComboBox uses the app style automatically -->
+    <Style TargetType="ComboBox" BasedOn="{StaticResource ModernComboBox}" />
+
     <!-- Clean Modern DataGrid Style -->
     <Style x:Key="ModernDataGrid" TargetType="DataGrid">
         <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />

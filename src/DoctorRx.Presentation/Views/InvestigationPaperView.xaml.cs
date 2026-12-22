@@ -48,14 +48,17 @@ public partial class InvestigationPaperView : UserControl
         ClinicContactText.Visibility = contactParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Order Metadata
-        RequestDateText.Text = $"Date: {req.RequestDate:dd MMM yyyy}";
+        var localTime = req.CreatedAtUtc.ToLocalTime();
+        RequestDateText.Text = $"Issued: {localTime:dd MMM yyyy h:mm tt}";
         RequestNumberText.Text = $"Order # {req.RequestNumber}";
 
         // Patient Details
         PatientNameText.Text = req.PatientName;
-        PatientAgeText.Text = string.IsNullOrWhiteSpace(req.PatientAge) ? "Not recorded" : req.PatientAge;
+        PatientAgeText.Text = string.IsNullOrWhiteSpace(req.PatientAge) ? string.Empty : req.PatientAge;
         PatientGenderText.Text = req.PatientGender.ToString();
-        PatientRecordText.Text = req.PatientRecordNumber;
+        PatientRecordText.Text = string.IsNullOrWhiteSpace(req.PatientRecordNumber)
+            ? DoctorRx.Application.Services.MedicineInstructionFormatter.FormatRecordNumber(req.PatientId)
+            : req.PatientRecordNumber;
 
         // Clinical Notes / Indication
         if (!string.IsNullOrWhiteSpace(req.ClinicalNotes))
@@ -83,7 +86,6 @@ public partial class InvestigationPaperView : UserControl
         }
 
         // Footer Timestamp
-        var localTime = req.CreatedAtUtc.ToLocalTime();
-        FooterMetadataText.Text = $"Generated: {localTime:dd MMM yyyy hh:mm tt} | DoctorRx Clinical System";
+        FooterMetadataText.Text = string.Empty;
     }
 }

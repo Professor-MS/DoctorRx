@@ -37,7 +37,7 @@ public class SettingsViewModel : ViewModelBase
     private int _selectedTabIndex = 0;
     private string _databaseSizeText = "Calculating...";
     private string _freeSpaceText = "Calculating...";
-    private string _healthSummary = "PRAGMA quick_check: OK • Healthy";
+    private string _healthSummary = "Database healthy";
     private string _healthBadgeColor = "#059669";
     private bool _isHealthy = true;
     private bool _isRunningBackup;
@@ -84,6 +84,7 @@ public class SettingsViewModel : ViewModelBase
     private double _customWidthMm = 210.0;
     private double _customHeightMm = 297.0;
     private PreferredMarginPreset _selectedMarginPreset = PreferredMarginPreset.Normal;
+    private PrintedAdviceLanguage _selectedAdviceLanguage = PrintedAdviceLanguage.AsEntered;
     private int _defaultCopies = 1;
     private string? _selectedDefaultPrinter;
     private int _protectionDaysThreshold = 7;
@@ -96,10 +97,9 @@ public class SettingsViewModel : ViewModelBase
 
     public ObservableCollection<string> AvailablePrinters { get; } = new();
 
-    public bool IsTabDatabase => SelectedTabIndex == 0;
-    public bool IsTabDoctor => SelectedTabIndex == 1;
-    public bool IsTabBranding => SelectedTabIndex == 2;
-    public bool IsTabLayout => SelectedTabIndex == 3;
+    public bool IsTabDoctorAndClinic => SelectedTabIndex == 0;
+    public bool IsTabLayout => SelectedTabIndex == 1;
+    public bool IsTabDatabase => SelectedTabIndex == 2;
 
     public int SelectedTabIndex
     {
@@ -108,10 +108,22 @@ public class SettingsViewModel : ViewModelBase
         {
             if (SetProperty(ref _selectedTabIndex, value))
             {
-                OnPropertyChanged(nameof(IsTabDatabase));
-                OnPropertyChanged(nameof(IsTabDoctor));
-                OnPropertyChanged(nameof(IsTabBranding));
+                OnPropertyChanged(nameof(IsTabDoctorAndClinic));
                 OnPropertyChanged(nameof(IsTabLayout));
+                OnPropertyChanged(nameof(IsTabDatabase));
+            }
+        }
+    }
+
+    public int SelectedAdviceLanguageIndex
+    {
+        get => (int)_selectedAdviceLanguage;
+        set
+        {
+            if (value >= 0 && value <= 3)
+            {
+                _selectedAdviceLanguage = (PrintedAdviceLanguage)value;
+                OnPropertyChanged();
             }
         }
     }
@@ -459,7 +471,7 @@ public class SettingsViewModel : ViewModelBase
             var report = await _healthService.RunQuickCheckAsync();
             if (report.IsHealthy)
             {
-                HealthSummary = "Database Healthy • PRAGMA quick_check OK";
+                HealthSummary = "Database healthy";
                 HealthBadgeColor = "#059669";
                 IsHealthy = true;
             }
@@ -705,16 +717,13 @@ public class SettingsViewModel : ViewModelBase
 
             if (report.IsHealthy)
             {
-                HealthSummary = "Database Healthy • Full Integrity Check OK";
+                HealthSummary = "Database healthy";
                 HealthBadgeColor = "#059669";
                 IsHealthy = true;
 
                 _dialogService.ShowInformation(
-                    "Integrity Check Passed",
-                    $"Database integrity is confirmed clean!\n\n" +
-                    $"• PRAGMA integrity_check: ok\n" +
-                    $"• Search token index: verified\n" +
-                    $"• Database size: {report.DatabaseSizeBytes / (1024.0 * 1024.0):F2} MB");
+                    "Database Check Passed",
+                    $"Database check passed with no issues.\n\nDatabase size: {report.DatabaseSizeBytes / (1024.0 * 1024.0):F2} MB");
             }
             else
             {
@@ -905,6 +914,7 @@ public class SettingsViewModel : ViewModelBase
         CustomWidthMm = prefs.CustomWidthMm;
         CustomHeightMm = prefs.CustomHeightMm;
         SelectedMarginPresetIndex = (int)prefs.MarginPreset;
+        SelectedAdviceLanguageIndex = (int)prefs.PrintedAdviceLanguage;
         DefaultCopies = prefs.DefaultCopies;
         ProtectionDaysThreshold = prefs.ProtectionDaysThreshold;
         WhatsAppCountryCode = prefs.WhatsAppCountryCode;
@@ -926,6 +936,7 @@ public class SettingsViewModel : ViewModelBase
             prefs.CustomWidthMm = Math.Clamp(CustomWidthMm, 80, 400);
             prefs.CustomHeightMm = Math.Clamp(CustomHeightMm, 100, 600);
             prefs.MarginPreset = (PreferredMarginPreset)SelectedMarginPresetIndex;
+            prefs.PrintedAdviceLanguage = (PrintedAdviceLanguage)SelectedAdviceLanguageIndex;
             prefs.DefaultCopies = DefaultCopies;
             prefs.ProtectionDaysThreshold = ProtectionDaysThreshold;
             prefs.WhatsAppCountryCode = string.IsNullOrWhiteSpace(WhatsAppCountryCode) ? "92" : WhatsAppCountryCode.Trim();

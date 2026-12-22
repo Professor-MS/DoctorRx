@@ -132,8 +132,8 @@
                                 </TextBlock>
                             </StackPanel>
                             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                <TextBlock Text="{Binding Prescription.PrescriptionDate, StringFormat='Date: {0:dd MMMM yyyy}'}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
-                                <TextBlock Text="{Binding Prescription.PrescriptionNumber, StringFormat='Rx ID: {0}'}" Style="{StaticResource BodyMuted}" Margin="0,3,0,0" />
+                                <TextBlock Text="{Binding Prescription.FinalizedAtLocal, StringFormat='Issued: {0:dd MMM yyyy h:mm tt}'}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
+                                <TextBlock Text="{Binding Prescription.PrescriptionNumber, StringFormat='Rx # {0}'}" Style="{StaticResource BodyMuted}" Margin="0,3,0,0" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -160,24 +160,26 @@
                                 <TextBlock Text="{Binding Prescription.PatientSnapshot.Gender}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
                             </StackPanel>
                             <StackPanel Grid.Column="3">
-                                <TextBlock Text="MR / Record #" Style="{StaticResource CaptionMuted}" />
-                                <TextBlock Text="{Binding Prescription.PatientId, StringFormat='P-{0:D4}'}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
+                                <TextBlock Text="Record #" Style="{StaticResource CaptionMuted}" />
+                                <TextBlock Text="{Binding Prescription.FormattedPatientRecordNumber}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeBody}" />
                             </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- OBSERVATIONS (IF RECORDED) -->
                     <Border Background="#FAFAFA" CornerRadius="6" Padding="12,8" Margin="0,0,0,18"
-                            Visibility="{Binding Prescription.ChiefComplaints, Converter={StaticResource BoolToVisConverter}}">
+                            Visibility="{Binding Prescription.HasObservations, Converter={StaticResource BoolToVisConverter}}">
                         <StackPanel>
                             <TextBlock Text="Chief Complaints &amp; Clinical Notes" FontWeight="SemiBold" Foreground="{StaticResource SlateDarkBrush}" FontSize="{StaticResource FontSizeCaption}" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding Prescription.ChiefComplaints}" Style="{StaticResource BodyRegular}" />
-                            <TextBlock Text="{Binding Prescription.ClinicalNotes}" Style="{StaticResource BodyMuted}" Margin="0,3,0,0" />
+                            <TextBlock Text="{Binding Prescription.ChiefComplaints}" Style="{StaticResource BodyRegular}"
+                                       Visibility="{Binding Prescription.ChiefComplaints, Converter={StaticResource BoolToVisConverter}}" />
+                            <TextBlock Text="{Binding Prescription.ClinicalNotes}" Style="{StaticResource BodyMuted}" Margin="0,3,0,0"
+                                       Visibility="{Binding Prescription.ClinicalNotes, Converter={StaticResource BoolToVisConverter}}" />
                         </StackPanel>
                     </Border>
 
                     <!-- PRESCRIBED MEDICINES (Rx) -->
-                    <TextBlock Text="Rx Prescribed Medications" FontWeight="Bold" FontSize="{StaticResource FontSizeH2}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,10" />
+                    <TextBlock Text="Rx" FontWeight="Bold" FontSize="{StaticResource FontSizeH2}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,10" />
 
                     <ItemsControl ItemsSource="{Binding Prescription.Items}">
                         <ItemsControl.ItemTemplate>
@@ -187,50 +189,45 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="28" />
                                             <ColumnDefinition Width="*" MinWidth="180" />
-                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
                                         <TextBlock Text="{Binding SortOrder, StringFormat='{}{0}.'}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="{StaticResource FontSizeBody}" VerticalAlignment="Top" />
 
-                                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Form}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" Margin="0,0,6,0" />
-                                                <TextBlock Text="{Binding MedicineName}" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,6,0" />
-                                                <TextBlock Text="{Binding Strength}" FontWeight="SemiBold" Foreground="{StaticResource SlateMediumBrush}" Margin="0,0,8,0" />
-                                                <TextBlock Text="{Binding GenericName, StringFormat='({0})'}" Style="{StaticResource BodyMuted}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <!-- Plain language formatted directions -->
-                                            <TextBlock Text="{Binding FormattedDirections}" FontWeight="Medium" Foreground="{StaticResource SlateDarkBrush}" Margin="0,3,0,0" />
-                                            <!-- Special Instructions if present -->
-                                            <TextBlock Text="{Binding Instructions}" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="{StaticResource FontSizeBodyMuted}" Margin="0,2,0,0"
+                                        <StackPanel Grid.Column="1">
+                                            <WrapPanel>
+                                                <TextBlock Text="{Binding FormattedHeading}" FontWeight="Bold" FontSize="{StaticResource FontSizeH3}" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,6,0" />
+                                                <TextBlock Text="{Binding FormattedGenericSuffix}" Style="{StaticResource BodyMuted}" VerticalAlignment="Center"
+                                                           Visibility="{Binding FormattedGenericSuffix, Converter={StaticResource BoolToVisConverter}}" />
+                                            </WrapPanel>
+                                            <!-- Single unified plain-language direction line -->
+                                            <TextBlock Text="{Binding FormattedDirections}" FontWeight="Medium" Foreground="{StaticResource SlateDarkBrush}" TextWrapping="Wrap" Margin="0,3,0,0"
                                                        behaviors:AutoFlowDirection.IsEnabled="True"
-                                                       Visibility="{Binding Instructions, Converter={StaticResource BoolToVisConverter}}" />
+                                                       Visibility="{Binding FormattedDirections, Converter={StaticResource BoolToVisConverter}}" />
                                         </StackPanel>
-
-                                        <TextBlock Grid.Column="2" Text="{Binding Duration}" FontWeight="SemiBold" Foreground="{StaticResource SlateMediumBrush}" VerticalAlignment="Top" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- GENERAL ADVICE & FOLLOW-UP -->
-                    <Border Background="{StaticResource SlateBackgroundBrush}" CornerRadius="8" Padding="14,10" Margin="0,18,0,0">
+                    <!-- GENERAL ADVICE & FOLLOW-UP (omitted when empty) -->
+                    <Border Background="{StaticResource SlateBackgroundBrush}" CornerRadius="8" Padding="14,10" Margin="0,18,0,0"
+                            Visibility="{Binding Prescription.HasAdviceOrFollowUp, Converter={StaticResource BoolToVisConverter}}">
                         <StackPanel>
-                            <TextBlock Text="General Advice / ہدایات" FontWeight="Bold" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,4" />
-                            <TextBlock Text="{Binding Prescription.GeneralAdvice}" Style="{StaticResource BodyRegular}" TextWrapping="Wrap" behaviors:AutoFlowDirection.IsEnabled="True" Margin="0,0,0,10" />
+                            <StackPanel Visibility="{Binding Prescription.GeneralAdvice, Converter={StaticResource BoolToVisConverter}}">
+                                <TextBlock Text="General Advice / ہدایات" FontWeight="Bold" Foreground="{StaticResource SlateDarkestBrush}" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding Prescription.GeneralAdvice}" Style="{StaticResource BodyRegular}" TextWrapping="Wrap" behaviors:AutoFlowDirection.IsEnabled="True" Margin="0,0,0,8" />
+                            </StackPanel>
 
-                            <Border BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                            <Border BorderBrush="{StaticResource SlateBorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0"
+                                    Visibility="{Binding Prescription.FollowUpText, Converter={StaticResource BoolToVisConverter}}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Follow-up Appointment: " FontWeight="Bold" Foreground="{StaticResource SlateDarkBrush}" FontSize="{StaticResource FontSizeCaption}" />
+                                    <TextBlock Text="Follow-up: " FontWeight="Bold" Foreground="{StaticResource SlateDarkBrush}" FontSize="{StaticResource FontSizeCaption}" />
                                     <TextBlock Text="{Binding Prescription.FollowUpText}" FontWeight="Bold" Foreground="{StaticResource PrimaryTealDarkBrush}" FontSize="{StaticResource FontSizeCaption}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>
-
-                    <!-- FOOTER METADATA -->
-                    <TextBlock Text="{Binding Prescription.FinalizedAtUtc, StringFormat='Issued &amp; Locked: {0:dd MMM yyyy hh:mm tt UTC}'}" Style="{StaticResource CaptionMuted}" HorizontalAlignment="Right" Margin="0,20,0,0" />
 
                 </StackPanel>
             </Border>

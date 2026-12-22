@@ -24,7 +24,9 @@ public record PrescriptionMedicineDto(
     int SortOrder
 )
 {
-    public string FormattedDirections => $"{Form} {Strength} - {Dose} ({Frequency}) for {Duration}".Trim();
+    public string FormattedHeading => DoctorRx.Application.Services.MedicineInstructionFormatter.FormatHeading(this);
+    public string FormattedGenericSuffix => DoctorRx.Application.Services.MedicineInstructionFormatter.FormatGenericSuffix(MedicineName, GenericName);
+    public string FormattedDirections => DoctorRx.Application.Services.MedicineInstructionFormatter.FormatInstructionLine(this);
 }
 
 public record PrescriptionSummaryDto(
@@ -68,7 +70,22 @@ public record PrescriptionDetailDto(
     int AmendmentNumber,
     int Version,
     IReadOnlyList<PrescriptionMedicineDto> Items
-);
+)
+{
+    public DateTime FinalizedAtLocal => FinalizedAtUtc.ToLocalTime();
+    public string FormattedPatientRecordNumber => DoctorRx.Application.Services.MedicineInstructionFormatter.FormatRecordNumber(PatientId);
+    public bool HasObservations =>
+        !string.IsNullOrWhiteSpace(ChiefComplaints) ||
+        !string.IsNullOrWhiteSpace(ClinicalNotes) ||
+        !string.IsNullOrWhiteSpace(BloodPressure) ||
+        !string.IsNullOrWhiteSpace(PulseRate) ||
+        !string.IsNullOrWhiteSpace(Temperature) ||
+        !string.IsNullOrWhiteSpace(WeightKg);
+    public bool HasAdviceOrFollowUp =>
+        !string.IsNullOrWhiteSpace(GeneralAdvice) ||
+        FollowUpDate.HasValue ||
+        !string.IsNullOrWhiteSpace(FollowUpText);
+}
 
 public class CreatePrescriptionDto
 {

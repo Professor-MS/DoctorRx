@@ -38,7 +38,10 @@ public record BackupMetadataDto(
     DateTime CreatedAtUtc,
     bool IsVerified,
     BackupManifest? Manifest
-);
+)
+{
+    public DateTime CreatedAtLocal => CreatedAtUtc.ToLocalTime();
+}
 
 public record BackupContentSummary(
     bool IsValid,

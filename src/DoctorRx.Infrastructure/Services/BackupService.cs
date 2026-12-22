@@ -77,10 +77,15 @@ public class BackupService : IBackupService
             return new BackupResult(false, null, msg, null, false);
         }
 
-        var timestamp = _clock.UtcNow.ToString("yyyy-MM-dd-HHmm");
+        var timestamp = _clock.UtcNow.ToString("yyyy-MM-dd-HHmmss");
         var baseFileName = $"DoctorRx-Backup-{timestamp}";
         var finalFilePath = Path.Combine(targetDirectory, $"{baseFileName}.drxbackup");
-        var tmpFilePath = Path.Combine(targetDirectory, $"{baseFileName}.drxbackup.tmp");
+        int collisionCounter = 1;
+        while (_fileSystem.FileExists(finalFilePath))
+        {
+            finalFilePath = Path.Combine(targetDirectory, $"{baseFileName}-{collisionCounter++}.drxbackup");
+        }
+        var tmpFilePath = $"{finalFilePath}.tmp";
 
         // Discard any leftover tmp file from previous interrupted run
         _fileSystem.DeleteFile(tmpFilePath);

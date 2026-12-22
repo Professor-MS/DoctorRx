@@ -37,15 +37,18 @@ public partial class PrescriptionPaperView : UserControl
                 : string.Empty;
         }
 
-        PrescriptionDateText.Text = $"Date: {p.PrescriptionDate:dd MMM yyyy}";
-        PrescriptionNumberText.Text = $"Rx # {p.PrescriptionNumber}";
+        var localTime = p.FinalizedAtUtc.ToLocalTime();
+        PrescriptionDateText.Text = $"Issued: {localTime:dd MMM yyyy h:mm tt}";
+        PrescriptionNumberText.Text = p.AmendmentNumber > 0
+            ? $"Rx # {p.PrescriptionNumber} (Amended #{p.AmendmentNumber})"
+            : $"Rx # {p.PrescriptionNumber}";
 
         if (p.PatientSnapshot != null)
         {
             PatientNameText.Text = p.PatientSnapshot.Name;
             PatientAgeText.Text = p.PatientSnapshot.AgeText;
             PatientGenderText.Text = p.PatientSnapshot.Gender.ToString();
-            PatientRecordText.Text = $"P-{p.PatientId:D4}";
+            PatientRecordText.Text = DoctorRx.Application.Services.MedicineInstructionFormatter.FormatRecordNumber(p.PatientId);
         }
 
         // Omit empty observations / vitals
@@ -93,8 +96,9 @@ public partial class PrescriptionPaperView : UserControl
             AdviceBorder.Visibility = Visibility.Collapsed;
         }
 
-        // Show issue time in local time, omit "Document Validated"
-        var localTime = p.FinalizedAtUtc.ToLocalTime();
-        FooterMetadataText.Text = $"Issued: {localTime:dd MMM yyyy hh:mm tt}";
+        // Footer omits "Locked" and UTC; date/time appears once in header
+        FooterMetadataText.Text = string.IsNullOrWhiteSpace(p.DoctorSnapshot?.FooterText)
+            ? string.Empty
+            : p.DoctorSnapshot.FooterText;
     }
 }

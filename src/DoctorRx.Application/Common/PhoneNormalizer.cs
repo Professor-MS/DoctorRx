@@ -7,6 +7,72 @@ namespace DoctorRx.Application.Common;
 
 public static class PhoneNormalizer
 {
+    /// <summary>
+    /// Strips spaces, dashes, parentheses, and '+' for stored/duplicate comparison.
+    /// Returns empty string if null/whitespace.
+    /// </summary>
+    public static string NormalizeForComparison(string? rawPhone)
+    {
+        if (string.IsNullOrWhiteSpace(rawPhone))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(rawPhone.Length);
+        foreach (char c in rawPhone.Trim())
+        {
+            if (char.IsDigit(c))
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Soft phone validation (never blocks saving or loading existing records).
+    /// Returns null when empty or valid; returns a gentle hint when digit count &lt; 7 or &gt; 15,
+    /// when a number starting with 03 is not 11 digits, or when unexpected characters are present.
+    /// </summary>
+    public static string? GetSoftValidationWarning(string? rawPhone)
+    {
+        if (string.IsNullOrWhiteSpace(rawPhone))
+        {
+            return null;
+        }
+
+        string trimmed = rawPhone.Trim();
+        var digits = new StringBuilder(trimmed.Length);
+        foreach (char c in trimmed)
+        {
+            if (char.IsDigit(c))
+            {
+                digits.Append(c);
+            }
+            else if (c is ' ' or '-' or '+' or '(' or ')')
+            {
+                continue;
+            }
+            else
+            {
+                return "Check this number — use digits, +, spaces, or dashes only.";
+            }
+        }
+
+        string digitStr = digits.ToString();
+        if (digitStr.Length < 7 || digitStr.Length > 15)
+        {
+            return "Check this number — expected 7 to 15 digits.";
+        }
+
+        if (digitStr.StartsWith("03", StringComparison.Ordinal) && digitStr.Length != 11)
+        {
+            return "Check this number — numbers starting with 03 usually have 11 digits.";
+        }
+
+        return null;
+    }
+
     public static bool TryNormalize(string? rawPhone, string defaultCountryCode, out string normalizedDigits)
     {
         normalizedDigits = string.Empty;

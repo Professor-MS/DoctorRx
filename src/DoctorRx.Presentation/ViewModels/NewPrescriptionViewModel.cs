@@ -200,8 +200,18 @@ public class NewPrescriptionViewModel : ViewModelBase
     public string NewPatientPhone
     {
         get => _newPatientPhone;
-        set => SetProperty(ref _newPatientPhone, value);
+        set
+        {
+            if (SetProperty(ref _newPatientPhone, value))
+            {
+                OnPropertyChanged(nameof(NewPatientPhoneHint));
+                OnPropertyChanged(nameof(HasNewPatientPhoneHint));
+            }
+        }
     }
+
+    public string? NewPatientPhoneHint => DoctorRx.Application.Common.PhoneNormalizer.GetSoftValidationWarning(NewPatientPhone);
+    public bool HasNewPatientPhoneHint => !string.IsNullOrEmpty(NewPatientPhoneHint);
 
     // Observations
     public string? ChiefComplaints

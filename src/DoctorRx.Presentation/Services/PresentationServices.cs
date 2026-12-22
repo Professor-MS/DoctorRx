@@ -279,15 +279,18 @@ public class PrescriptionPdfExporter : IPrescriptionPdfExporter
     private readonly IDialogService _dialogService;
     private readonly IAppPreferencesService? _preferencesService;
     private readonly IBrandingImageService? _brandingImageService;
+    private readonly IQuickPhrasesService? _quickPhrasesService;
 
     public PrescriptionPdfExporter(
         IDialogService dialogService,
         IAppPreferencesService? preferencesService = null,
-        IBrandingImageService? brandingImageService = null)
+        IBrandingImageService? brandingImageService = null,
+        IQuickPhrasesService? quickPhrasesService = null)
     {
         _dialogService = dialogService;
         _preferencesService = preferencesService;
         _brandingImageService = brandingImageService;
+        _quickPhrasesService = quickPhrasesService;
     }
 
     public async System.Threading.Tasks.Task ExportAsync(DoctorRx.Application.DTOs.PrescriptionDetailDto prescription)
@@ -336,7 +339,12 @@ public class PrescriptionPdfExporter : IPrescriptionPdfExporter
                     sigBytes = await _brandingImageService.GetImageBytesAsync(prescription.DoctorSnapshot.SignatureImageId.Value);
             }
 
-            var doc = Printing.PrescriptionDocumentBuilder.Build(prescription, paperSize, margins, logoBytes, sigBytes);
+            var adviceLanguage = prefs?.PrintedAdviceLanguage ?? PrintedAdviceLanguage.AsEntered;
+            var quickPhrases = _quickPhrasesService != null
+                ? await _quickPhrasesService.GetQuickPhrasesAsync()
+                : null;
+
+            var doc = Printing.PrescriptionDocumentBuilder.Build(prescription, paperSize, margins, logoBytes, sigBytes, adviceLanguage, quickPhrases);
             await Printing.ImagePdfWriter.ExportFixedDocumentToPdfAsync(
                 doc,
                 dlg.FileName,

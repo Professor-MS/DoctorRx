@@ -241,11 +241,12 @@ public static class InvestigationDocumentBuilder
         topGrid.Children.Add(docPanel);
 
         var reqMetaPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
+        var localIssued = request.CreatedAtUtc.ToLocalTime();
         reqMetaPanel.Children.Add(new TextBlock
         {
-            Text = $"Date: {request.RequestDate:dd MMM yyyy}",
+            Text = $"Issued: {localIssued:dd MMM yyyy h:mm tt}",
             FontWeight = FontWeights.SemiBold,
-            FontSize = 12
+            FontSize = 11
         });
         reqMetaPanel.Children.Add(new TextBlock
         {
@@ -296,11 +297,14 @@ public static class InvestigationDocumentBuilder
         Grid.SetColumn(pNamePanel, 0);
         patGrid.Children.Add(pNamePanel);
 
-        var pAgePanel = new StackPanel();
-        pAgePanel.Children.Add(new TextBlock { Text = "Age", FontSize = 9, Foreground = SlateMediumBrush });
-        pAgePanel.Children.Add(new TextBlock { Text = request.PatientAge, FontWeight = FontWeights.SemiBold, FontSize = 12 });
-        Grid.SetColumn(pAgePanel, 1);
-        patGrid.Children.Add(pAgePanel);
+        if (!string.IsNullOrWhiteSpace(request.PatientAge))
+        {
+            var pAgePanel = new StackPanel();
+            pAgePanel.Children.Add(new TextBlock { Text = "Age", FontSize = 9, Foreground = SlateMediumBrush });
+            pAgePanel.Children.Add(new TextBlock { Text = request.PatientAge, FontWeight = FontWeights.SemiBold, FontSize = 12 });
+            Grid.SetColumn(pAgePanel, 1);
+            patGrid.Children.Add(pAgePanel);
+        }
 
         var pGenPanel = new StackPanel();
         pGenPanel.Children.Add(new TextBlock { Text = "Gender", FontSize = 9, Foreground = SlateMediumBrush });
@@ -309,8 +313,11 @@ public static class InvestigationDocumentBuilder
         patGrid.Children.Add(pGenPanel);
 
         var pMrnPanel = new StackPanel();
-        pMrnPanel.Children.Add(new TextBlock { Text = "MRN", FontSize = 9, Foreground = SlateMediumBrush });
-        pMrnPanel.Children.Add(new TextBlock { Text = request.PatientRecordNumber, FontWeight = FontWeights.SemiBold, FontSize = 12 });
+        pMrnPanel.Children.Add(new TextBlock { Text = "Record #", FontSize = 9, Foreground = SlateMediumBrush });
+        var recNum = string.IsNullOrWhiteSpace(request.PatientRecordNumber)
+            ? DoctorRx.Application.Services.MedicineInstructionFormatter.FormatRecordNumber(request.PatientId)
+            : request.PatientRecordNumber;
+        pMrnPanel.Children.Add(new TextBlock { Text = recNum, FontWeight = FontWeights.SemiBold, FontSize = 12 });
         Grid.SetColumn(pMrnPanel, 3);
         patGrid.Children.Add(pMrnPanel);
 
@@ -369,7 +376,7 @@ public static class InvestigationDocumentBuilder
 
         var leftText = new TextBlock
         {
-            Text = $"Issued electronically via DoctorRx - {DateTime.UtcNow:yyyy-MM-dd}",
+            Text = string.Empty,
             FontSize = 9,
             Foreground = SlateMediumBrush,
             VerticalAlignment = VerticalAlignment.Bottom

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using DoctorRx.Application.DTOs;
+using DoctorRx.Application.Interfaces;
 using DoctorRx.Domain.Enums;
 
 namespace DoctorRx.Application.Services;
@@ -17,28 +18,221 @@ namespace DoctorRx.Application.Services;
 public static class MedicineInstructionFormatter
 {
     /// <summary>
+    /// Formats patient record numbers consistently app-wide (e.g. P-000004).
+    /// </summary>
+    public static string FormatRecordNumber(int patientId) => $"P-{patientId:D6}";
+
+    /// <summary>
+    /// Formats the formulation header line: e.g. "Pantoprazole 40 mg Tablet"
+    /// </summary>
+    public static string FormatHeading(PrescriptionMedicineDto item)
+        => FormatHeading(item.MedicineName, item.Strength, item.Form);
+
+    /// <summary>
     /// Formats the formulation header line: e.g. "Amoxicillin 500 mg Capsule"
     /// </summary>
     public static string FormatHeader(PrescriptionMedicineRowState row)
+        => FormatHeading(row.MedicineName, row.Strength, row.Form);
+
+    public static string FormatHeading(string? medicineName, string? strength, string? form)
     {
         var parts = new List<string>();
 
-        if (!string.IsNullOrWhiteSpace(row.MedicineName))
-        {
-            parts.Add(row.MedicineName.Trim());
-        }
+        if (!string.IsNullOrWhiteSpace(medicineName))
+            parts.Add(medicineName.Trim());
 
-        if (!string.IsNullOrWhiteSpace(row.Strength))
-        {
-            parts.Add(row.Strength.Trim());
-        }
+        if (!string.IsNullOrWhiteSpace(strength))
+            parts.Add(strength.Trim());
 
-        if (!string.IsNullOrWhiteSpace(row.Form))
-        {
-            parts.Add(row.Form.Trim());
-        }
+        if (!string.IsNullOrWhiteSpace(form))
+            parts.Add(form.Trim());
 
         return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Returns "(Generic)" only when the doctor entered a generic name that differs from the displayed medicine name (case-insensitive).
+    /// </summary>
+    public static string FormatGenericSuffix(string? medicineName, string? genericName)
+    {
+        if (string.IsNullOrWhiteSpace(genericName))
+            return string.Empty;
+
+        var trimmedGeneric = genericName.Trim();
+        var trimmedName = medicineName?.Trim() ?? string.Empty;
+
+        if (string.Equals(trimmedGeneric, trimmedName, StringComparison.OrdinalIgnoreCase))
+            return string.Empty;
+
+        return $"({trimmedGeneric})";
+    }
+
+    public static string FormatHeadingWithGeneric(PrescriptionMedicineDto item)
+    {
+        var heading = FormatHeading(item);
+        var suffix = FormatGenericSuffix(item.MedicineName, item.GenericName);
+        if (string.IsNullOrEmpty(suffix)) return heading;
+        if (string.IsNullOrEmpty(heading)) return suffix;
+        return $"{heading} {suffix}";
+    }
+
+    /// <summary>
+    /// Single unified instruction line: "&lt;dose&gt;, &lt;frequency&gt;, for &lt;duration&gt;" plus timing/food/route/special instructions only when entered.
+    /// Never repeats form, strength, or duration anywhere else.
+    /// </summary>
+    public static string FormatInstructionLine(PrescriptionMedicineDto item)
+    {
+        return FormatInstructionLine(
+            item.Dose,
+            item.Frequency,
+            item.Duration,
+            item.Timing,
+            item.MealRelation,
+            item.CustomMealRelationText,
+            item.WithWhat,
+            item.Route,
+            item.Instructions);
+    }
+
+    public static string FormatInstructionLine(
+        string? dose,
+        string? frequency,
+        string? duration,
+        string? timing = null,
+        MealRelation mealRelation = MealRelation.AsDirected,
+        string? customMealRelationText = null,
+        string? withWhat = null,
+        string? route = null,
+        string? instructions = null)
+    {
+        var parts = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(dose))
+            parts.Add(dose.Trim());
+
+        if (!string.IsNullOrWhiteSpace(frequency))
+            parts.Add(frequency.Trim());
+
+        if (!string.IsNullOrWhiteSpace(duration))
+        {
+            var dur = duration.Trim();
+            if (dur.StartsWith("for ", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dur, "as needed", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dur, "PRN", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(dur, "when required", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(dur);
+            }
+            else
+            {
+                parts.Add($"for {dur}");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(timing))
+            parts.Add(timing.Trim());
+
+        var mealText = GetMealRelationText(mealRelation, customMealRelationText);
+        if (!string.IsNullOrWhiteSpace(mealText))
+            parts.Add(mealText);
+
+        if (!string.IsNullOrWhiteSpace(withWhat))
+        {
+            var trimmedWith = withWhat.Trim();
+            parts.Add(trimmedWith.StartsWith("with ", StringComparison.OrdinalIgnoreCase)
+                ? trimmedWith
+                : $"with {trimmedWith}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(route))
+            parts.Add(route.Trim());
+
+        if (!string.IsNullOrWhiteSpace(instructions))
+            parts.Add(instructions.Trim());
+
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// Formats advice according to the doctor's printed advice language preference,
+    /// applying language filtering only to saved quick phrases that contain both English and Urdu parts.
+    /// </summary>
+    public static string? FormatAdvice(
+        string? generalAdvice,
+        IReadOnlyList<string>? savedQuickPhrases,
+        PrintedAdviceLanguage language)
+    {
+        if (string.IsNullOrWhiteSpace(generalAdvice) ||
+            language == PrintedAdviceLanguage.AsEntered ||
+            savedQuickPhrases == null ||
+            savedQuickPhrases.Count == 0)
+        {
+            return generalAdvice;
+        }
+
+        var quickSet = new HashSet<string>(
+            savedQuickPhrases.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        var lines = generalAdvice.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (!quickSet.Contains(trimmed))
+                continue;
+
+            var split = TrySplitBilingualPhrase(trimmed);
+            if (split == null)
+                continue;
+
+            var (english, urdu) = split.Value;
+            lines[i] = language switch
+            {
+                PrintedAdviceLanguage.UrduOnly => urdu,
+                PrintedAdviceLanguage.EnglishOnly => english,
+                PrintedAdviceLanguage.UrduAndEnglish => $"{urdu} / {english}",
+                _ => lines[i]
+            };
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static (string English, string Urdu)? TrySplitBilingualPhrase(string phrase)
+    {
+        var separators = new[] { " | ", " / ", " — ", " - " };
+        foreach (var sep in separators)
+        {
+            var idx = phrase.IndexOf(sep, StringComparison.Ordinal);
+            if (idx <= 0) continue;
+
+            var left = phrase[..idx].Trim();
+            var right = phrase[(idx + sep.Length)..].Trim();
+            bool leftUrdu = ContainsUrduOrArabic(left);
+            bool rightUrdu = ContainsUrduOrArabic(right);
+
+            if (leftUrdu && !rightUrdu && !string.IsNullOrWhiteSpace(right))
+                return (right, left);
+            if (rightUrdu && !leftUrdu && !string.IsNullOrWhiteSpace(left))
+                return (left, right);
+        }
+
+        return null;
+    }
+
+    private static bool ContainsUrduOrArabic(string text)
+    {
+        foreach (char c in text)
+        {
+            if ((c >= '\u0600' && c <= '\u06FF') ||
+                (c >= '\u0750' && c <= '\u077F') ||
+                (c >= '\uFB50' && c <= '\uFDFF') ||
+                (c >= '\uFE70' && c <= '\uFEFF'))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

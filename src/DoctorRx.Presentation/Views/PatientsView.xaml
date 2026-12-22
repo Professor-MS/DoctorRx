@@ -343,8 +343,11 @@
                         <!-- Phone Number -->
                         <TextBlock Text="Contact Number" Style="{StaticResource BodyMuted}" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <TextBox Text="{Binding FormPhone, UpdateSourceTrigger=PropertyChanged}" 
-                                 Style="{StaticResource ModernTextBox}" Margin="0,0,0,12"
+                                 Style="{StaticResource ModernTextBox}" Margin="0,0,0,4"
                                  AutomationProperties.Name="Patient Contact Number Input" />
+                        <TextBlock Text="{Binding PhoneValidationHint}" Foreground="#B45309" FontSize="{StaticResource FontSizeCaption}"
+                                   TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Visibility="{Binding HasPhoneValidationHint, Converter={StaticResource BoolToVisConverter}}" />
 
                         <!-- Address -->
                         <TextBlock Text="Address / Location" Style="{StaticResource BodyMuted}" FontWeight="SemiBold" Margin="0,0,0,4" />

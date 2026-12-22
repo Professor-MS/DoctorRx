@@ -253,6 +253,7 @@ public class InvestigationsViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(HasSelectedPatient));
                 OnPropertyChanged(nameof(SelectedPatientSummary));
+                OnPropertyChanged(nameof(CollapsedPatientLine));
                 OnPropertyChanged(nameof(PatientDisplayName));
                 OnPropertyChanged(nameof(PatientMrn));
                 OnPropertyChanged(nameof(PatientAgeGender));
@@ -266,6 +267,17 @@ public class InvestigationsViewModel : ViewModelBase
     public string SelectedPatientSummary => SelectedPatient != null
         ? $"{SelectedPatient.Name} ({SelectedPatient.RecordNumber}) - {SelectedPatient.DisplayAgeGender}"
         : "No patient selected";
+
+    public string CollapsedPatientLine
+    {
+        get
+        {
+            if (SelectedPatient == null) return string.Empty;
+            var age = SelectedPatient.Age > 0 ? $"{SelectedPatient.Age} yrs" : "-";
+            var rec = DoctorRx.Application.Services.MedicineInstructionFormatter.FormatRecordNumber(SelectedPatient.Id);
+            return $"Patient: {SelectedPatient.Name} - {age} - {SelectedPatient.Gender} - {rec}";
+        }
+    }
 
     public string PatientDisplayName => SelectedPatient?.Name ?? string.Empty;
     public string PatientMrn => SelectedPatient != null ? $"MRN: {SelectedPatient.RecordNumber}" : string.Empty;
@@ -608,6 +620,11 @@ public class InvestigationsViewModel : ViewModelBase
         {
             SelectPatient(patientParam);
         }
+        else if (parameter is PrescriptionDetailDto rxParam)
+        {
+            var p = await _patientService.GetPatientByIdAsync(rxParam.PatientId);
+            if (p != null) SelectPatient(p);
+        }
         else if (parameter is int patientIdParam)
         {
             var p = await _patientService.GetPatientByIdAsync(patientIdParam);
@@ -770,7 +787,7 @@ public class InvestigationsViewModel : ViewModelBase
     {
         try
         {
-            var recents = await _patientService.GetRecentPatientsAsync(8);
+            var recents = await _patientService.GetRecentPatientsAsync(3);
             PatientSearchResults.Clear();
             foreach (var p in recents)
             {
@@ -800,7 +817,7 @@ public class InvestigationsViewModel : ViewModelBase
 
                 if (string.IsNullOrWhiteSpace(q))
                 {
-                    results = await _patientService.GetRecentPatientsAsync(8, token);
+                    results = await _patientService.GetRecentPatientsAsync(3, token);
                 }
                 else
                 {

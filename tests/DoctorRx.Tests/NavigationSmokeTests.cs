@@ -335,6 +335,55 @@ public class NavigationSmokeTests : IDisposable
             sp.GetRequiredService<IPrintPreviewLauncher>()));
     }
 
+    [Fact]
+    public void SidebarMenu_MatchesExpectedDoctorFriendlyOrder()
+    {
+        StaTestRunner.Run(() =>
+        {
+            var services = new ServiceCollection();
+            BuildContainer(services);
+            var sp = services.BuildServiceProvider();
+            var mainVm = sp.GetRequiredService<MainWindowViewModel>();
+            var window = new MainWindow(mainVm, sp.GetRequiredService<IWindowPlacementService>());
+
+            var navButtonNames = new List<string>();
+            CollectNavButtonNames(window, navButtonNames);
+
+            Assert.Equal(
+                new[]
+                {
+                    "Dashboard",
+                    "New Prescription",
+                    "Investigations",
+                    "Patients",
+                    "Prescription History",
+                    "Medicines",
+                    "Settings"
+                },
+                navButtonNames);
+        });
+    }
+
+    private static void CollectNavButtonNames(DependencyObject root, List<string> names)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is System.Windows.Controls.Button btn)
+            {
+                var name = System.Windows.Automation.AutomationProperties.GetName(btn);
+                if (name is "Dashboard" or "New Prescription" or "Investigations" or "Patients" or "Prescription History" or "Medicines" or "Settings")
+                {
+                    names.Add(name);
+                }
+            }
+
+            if (child is DependencyObject dep)
+            {
+                CollectNavButtonNames(dep, names);
+            }
+        }
+    }
+
     private class StubDialogService : IDialogService
     {
         public void ShowInformation(string title, string message) { }
