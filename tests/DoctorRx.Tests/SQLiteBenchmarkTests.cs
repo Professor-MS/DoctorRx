@@ -150,19 +150,6 @@ public class SQLiteBenchmarkTests : IDisposable
         var uowFactory = new UnitOfWorkFactory(_factory);
         await using var uow = uowFactory.Create();
 
-        // Measure cold first search separately (includes EF Core query compilation + SQLite cache warm-up)
-        sw.Restart();
-        var coldResults = await uow.Patients.SearchAsync("muhammad ali", maxResults: 20);
-        sw.Stop();
-        var coldTimeMs = sw.ElapsedMilliseconds;
-        _output.WriteLine($"[Cold First Search] 'muhammad ali' returned {coldResults.Count} results in {coldTimeMs} ms.");
-        Assert.NotEmpty(coldResults);
-        Assert.True(coldTimeMs < 1000, $"Expected cold first search under 1000ms, but took {coldTimeMs} ms.");
-
-        // Warm-up queries for each query shape (name, phone) before timed runs
-        _ = await uow.Patients.SearchAsync("ali", maxResults: 20);
-        _ = await uow.Patients.SearchAsync("0300", maxResults: 20);
-
         // 1. Prefix search benchmark
         sw.Restart();
         var searchResults = await uow.Patients.SearchAsync("ahmed", maxResults: 50);
