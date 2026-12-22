@@ -161,6 +161,22 @@ public partial class App : System.Windows.Application
             mainWindow.Topmost = false;
             mainWindow.Focus();
             Serilog.Log.Information("Startup Step 6: OnStartup completed successfully.");
+
+            // Background pre-warm for patient search EF Core query compilation (non-blocking, never fails startup)
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var warmScope = _host.Services.CreateScope();
+                    var patientService = warmScope.ServiceProvider.GetRequiredService<IPatientService>();
+                    await patientService.SearchPatientsAsync("a", maxResults: 1);
+                    await patientService.SearchPatientsAsync("0300", maxResults: 1);
+                }
+                catch (Exception warmEx)
+                {
+                    Serilog.Log.Debug(warmEx, "Background search pre-warm skipped.");
+                }
+            });
         }
         catch (DoctorRx.Application.Common.DoctorRxStartupException stEx)
         {

@@ -21,6 +21,10 @@ using Xunit.Abstractions;
 
 namespace DoctorRx.Tests;
 
+[CollectionDefinition("Benchmarks", DisableParallelization = true)]
+public class BenchmarkCollection { }
+
+[Collection("Benchmarks")]
 public class SQLiteBenchmarkTests : IDisposable
 {
     private readonly string _testDir;
@@ -145,6 +149,19 @@ public class SQLiteBenchmarkTests : IDisposable
         // Warm up and test prefix search
         var uowFactory = new UnitOfWorkFactory(_factory);
         await using var uow = uowFactory.Create();
+
+        // Measure cold first search separately (includes EF Core query compilation + SQLite cache warm-up)
+        sw.Restart();
+        var coldResults = await uow.Patients.SearchAsync("muhammad ali", maxResults: 20);
+        sw.Stop();
+        var coldTimeMs = sw.ElapsedMilliseconds;
+        _output.WriteLine($"[Cold First Search] 'muhammad ali' returned {coldResults.Count} results in {coldTimeMs} ms.");
+        Assert.NotEmpty(coldResults);
+        Assert.True(coldTimeMs < 1000, $"Expected cold first search under 1000ms, but took {coldTimeMs} ms.");
+
+        // Warm-up queries for each query shape (name, phone) before timed runs
+        _ = await uow.Patients.SearchAsync("ali", maxResults: 20);
+        _ = await uow.Patients.SearchAsync("0300", maxResults: 20);
 
         // 1. Prefix search benchmark
         sw.Restart();
@@ -271,6 +288,19 @@ public class SQLiteBenchmarkTests : IDisposable
         var uowFactory = new UnitOfWorkFactory(_factory);
         await using var uow = uowFactory.Create();
 
+        // Measure cold first search separately (includes EF Core query compilation + SQLite cache warm-up)
+        sw.Restart();
+        var coldResults = await uow.Patients.SearchAsync("muhammad ali", maxResults: 20);
+        sw.Stop();
+        var coldTimeMs = sw.ElapsedMilliseconds;
+        _output.WriteLine($"[Cold First Search] 'muhammad ali' returned {coldResults.Count} results in {coldTimeMs} ms.");
+        Assert.NotEmpty(coldResults);
+        Assert.True(coldTimeMs < 1000, $"Expected cold first search under 1000ms, but took {coldTimeMs} ms.");
+
+        // Warm-up queries for each query shape (name, phone) before timed runs
+        _ = await uow.Patients.SearchAsync("ali", maxResults: 20);
+        _ = await uow.Patients.SearchAsync("0300", maxResults: 20);
+
         // Helper to run query, measure time and dump EXPLAIN QUERY PLAN
         async Task RunCaseAsync(string query, string description)
         {
@@ -309,7 +339,7 @@ public class SQLiteBenchmarkTests : IDisposable
             _output.WriteLine($"Search '{query}' ({description}) returned {results.Count} results in {timeMs} ms.");
             Assert.NotEmpty(results);
             Assert.True(results.Count <= 20);
-            Assert.True(timeMs < 100, $"Expected search for '{query}' under 100ms with LIMIT 20, but took {timeMs} ms.");
+            Assert.True(timeMs < 50, $"Expected search for '{query}' under 50ms with LIMIT 20, but took {timeMs} ms.");
         }
 
         // Test 4 worst cases with LIMIT 20:

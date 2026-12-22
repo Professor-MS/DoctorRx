@@ -118,6 +118,41 @@ public class XamlResourceIntegrityTests
             string.Join("\n", missingResourceErrors));
     }
 
+    [Fact]
+    public void BundledUrduFont_LoadsFromEmbeddedResource_NotSystemFont()
+    {
+        StaTestRunner.Run(() =>
+        {
+            var baseUri = new Uri("pack://application:,,,/DoctorRx;component/Resources/Fonts/");
+            var fontFamilies = System.Windows.Media.Fonts.GetFontFamilies(baseUri, "./#Noto Nastaliq Urdu");
+            Assert.NotEmpty(fontFamilies);
+
+            var fontFamily = new System.Windows.Media.FontFamily(baseUri, "./#Noto Nastaliq Urdu");
+            var typefaces = fontFamily.GetTypefaces();
+            Assert.NotEmpty(typefaces);
+
+            bool foundEmbeddedFont = false;
+            foreach (var tf in typefaces)
+            {
+                if (tf.TryGetGlyphTypeface(out var glyphTypeface))
+                {
+                    var fontUri = glyphTypeface.FontUri.ToString();
+                    Assert.DoesNotContain("Windows/Fonts", fontUri, StringComparison.OrdinalIgnoreCase);
+                    if (fontUri.Contains("DoctorRx;component/resources/fonts/notonastaliqurdu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foundEmbeddedFont = true;
+                        // Verify Urdu sample glyph coverage (e.g. 'ب' U+0628, 'ن' U+0646, 'گ' U+06AF)
+                        Assert.True(glyphTypeface.CharacterToGlyphMap.ContainsKey('ب'));
+                        Assert.True(glyphTypeface.CharacterToGlyphMap.ContainsKey('ن'));
+                        Assert.True(glyphTypeface.CharacterToGlyphMap.ContainsKey('گ'));
+                    }
+                }
+            }
+
+            Assert.True(foundEmbeddedFont, "Noto Nastaliq Urdu did not load from the embedded DoctorRx pack resource.");
+        });
+    }
+
     private static void CollectDefinedKeys(string filePath, HashSet<string> keySet)
     {
         try
