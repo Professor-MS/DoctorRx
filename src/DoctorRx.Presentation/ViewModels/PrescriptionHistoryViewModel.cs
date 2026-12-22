@@ -515,7 +515,7 @@ public class PrescriptionHistoryViewModel : ViewModelBase
             {
                 var refId = $"HIST-ERR-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
                 Serilog.Log.Error(ex, "Failed to load prescriptions. ReferenceId: {RefId}", refId);
-                ErrorMessage = $"Unable to load prescriptions. Please try again. (Ref: {refId})";
+                ErrorMessage = $"Failed to load prescriptions. Please try again. (Ref: {refId})";
             }
         }
         finally
