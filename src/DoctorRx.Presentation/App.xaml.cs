@@ -29,6 +29,7 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DoctorRx.Presentation.Behaviors.SmoothScrollBehavior.RegisterGlobalHandlers();
 
         // Prevent WPF from shutting down before MainWindow is created and shown
         ShutdownMode = ShutdownMode.OnExplicitShutdown;

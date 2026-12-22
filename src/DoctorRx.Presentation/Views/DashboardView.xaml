@@ -218,7 +218,8 @@
 
                         <DataGrid ItemsSource="{Binding RecentPrescriptions}"
                                   Style="{StaticResource ModernDataGrid}"
-                                  MaxHeight="320">
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="RX Number" Binding="{Binding PrescriptionNumber}" Width="1.4*" MinWidth="110" />
                                 <DataGridTextColumn Header="Patient" Binding="{Binding PatientName}" Width="2*" MinWidth="120" />
@@ -253,7 +254,8 @@
 
                         <DataGrid ItemsSource="{Binding RecentPatients}"
                                   Style="{StaticResource ModernDataGrid}"
-                                  MaxHeight="320">
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="MRN" Binding="{Binding Id, StringFormat='#{0}'}" Width="1*" MinWidth="60" />
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" MinWidth="110" />
@@ -282,7 +284,8 @@
 
                         <DataGrid ItemsSource="{Binding RecentPrescriptions}"
                                   Style="{StaticResource ModernDataGrid}"
-                                  MaxHeight="260">
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="RX Number" Binding="{Binding PrescriptionNumber}" Width="1.5*" MinWidth="110" />
                                 <DataGridTextColumn Header="Patient" Binding="{Binding PatientName}" Width="2*" MinWidth="120" />
@@ -321,7 +324,8 @@
 
                         <DataGrid ItemsSource="{Binding RecentPatients}"
                                   Style="{StaticResource ModernDataGrid}"
-                                  MaxHeight="260">
+                                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="MRN" Binding="{Binding Id, StringFormat='#{0}'}" Width="1*" MinWidth="60" />
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" MinWidth="110" />

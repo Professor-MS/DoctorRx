@@ -83,6 +83,7 @@ public static class StaTestRunner
         {
             if (System.Windows.Application.Current == null)
             {
+                DoctorRx.Presentation.Behaviors.SmoothScrollBehavior.RegisterGlobalHandlers();
                 var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 
                 app.Resources.MergedDictionaries.Add(new ResourceDictionary

@@ -493,6 +493,7 @@
         <Setter Property="SelectionUnit" Value="FullRow" />
         <Setter Property="RowHeight" Value="44" />
         <Setter Property="ColumnHeaderHeight" Value="40" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="UseLayoutRounding" Value="True" />
     </Style>

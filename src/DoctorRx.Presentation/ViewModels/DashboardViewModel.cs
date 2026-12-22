@@ -233,13 +233,13 @@ public class DashboardViewModel : ViewModelBase
             TotalMedicinesInCatalog = stats.TotalMedicinesInCatalog;
 
             RecentPrescriptions.Clear();
-            foreach (var rx in stats.RecentPrescriptions)
+            foreach (var rx in stats.RecentPrescriptions.Take(6))
             {
                 RecentPrescriptions.Add(rx);
             }
 
             RecentPatients.Clear();
-            foreach (var pt in stats.RecentPatients)
+            foreach (var pt in stats.RecentPatients.Take(6))
             {
                 RecentPatients.Add(pt);
             }
