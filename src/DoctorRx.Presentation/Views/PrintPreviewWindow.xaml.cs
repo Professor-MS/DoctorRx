@@ -20,10 +20,10 @@ public partial class PrintPreviewWindow : Window
     private FixedDocument? _currentDocument;
     private Border _firstPageContainer = new() { Width = A4Width, Height = A4Height };
 
-    public const double A4Width = 793.7;
-    public const double A4Height = 1122.5;
-    public const double A5Width = 559.4;
-    public const double A5Height = 793.7;
+    public const double A4Width = 210.0 * 96.0 / 25.4;
+    public const double A4Height = 297.0 * 96.0 / 25.4;
+    public const double A5Width = 148.0 * 96.0 / 25.4;
+    public const double A5Height = 210.0 * 96.0 / 25.4;
 
     public bool IsA5Selected => PaperSizeSelector?.SelectedIndex == 1;
     public Border PaperContainerElement => _firstPageContainer;

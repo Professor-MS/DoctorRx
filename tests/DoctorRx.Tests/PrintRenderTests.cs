@@ -490,7 +490,59 @@ public class PrintRenderTests
             AssertPdfValid(multiBytes, expectedPages: doc5.Pages.Count, expectedWidthPx: 2480, expectedHeightPx: 3508, forbiddenPatientName: "Ahmed Khan", expectedTitle: rx5.PrescriptionNumber);
 
             _output.WriteLine($"[PDF Sizes] A4 1-page: {a4Bytes.Length / 1024.0:F1} KB | A5 {docA5.Pages.Count}-page: {a5Bytes.Length / 1024.0:F1} KB ({a5Bytes.Length / (double)docA5.Pages.Count / 1024.0:F1} KB/page) | A4 5-page: {multiBytes.Length / 1024.0:F1} KB ({multiBytes.Length / 5.0 / 1024.0:F1} KB/page)");
+
+            // Verify exact ISO MediaBox values in points (A4: 595.28 x 841.89, A5: 419.53 x 595.28)
+            Assert.Contains("/MediaBox [ 0 0 595.28 841.89 ]", Encoding.ASCII.GetString(a4Bytes));
+            Assert.Contains("/MediaBox [ 0 0 419.53 595.28 ]", Encoding.ASCII.GetString(a5Bytes));
         });
+    }
+
+    [Fact]
+    public async Task ImagePdfWriter_30PageA4Document_CompressesPerPageWithoutRetainingRawBuffers()
+    {
+        var tempPdf = Path.Combine(Path.GetTempPath(), $"DoctorRx_30PageMem_{Guid.NewGuid():N}.pdf");
+        try
+        {
+            await StaTestRunner.RunAsync(async () =>
+            {
+                // Build a 30+ page A4 prescription
+                var rx30 = CreatePaginatedPrescription(350, urduMixed: false);
+                var doc30 = PrescriptionDocumentBuilder.Build(rx30, PrintPaperSize.A4);
+                Assert.True(doc30.Pages.Count >= 30, $"Expected >= 30 pages, got {doc30.Pages.Count}");
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+
+                long peakWorkingSetBytes = 0;
+                var proc = System.Diagnostics.Process.GetCurrentProcess();
+
+                await ImagePdfWriter.ExportFixedDocumentToPdfAsync(
+                    doc30,
+                    tempPdf,
+                    $"DoctorRx prescription {rx30.PrescriptionNumber}",
+                    new Progress<int>(_ =>
+                    {
+                        proc.Refresh();
+                        if (proc.WorkingSet64 > peakWorkingSetBytes)
+                        {
+                            peakWorkingSetBytes = proc.WorkingSet64;
+                        }
+                    }));
+
+                proc.Refresh();
+                peakWorkingSetBytes = Math.Max(peakWorkingSetBytes, proc.WorkingSet64);
+                long fileBytes = new FileInfo(tempPdf).Length;
+                _output.WriteLine($"[30-Page A4 Memory] Pages: {doc30.Pages.Count} | PDF size: {fileBytes / (1024.0 * 1024.0):F2} MB | Peak WorkingSet: {peakWorkingSetBytes / (1024.0 * 1024.0):F1} MB");
+
+                // 30 uncompressed A4 300-DPI RGB+PBGRA frames would be >1.8 GB; per-page compression keeps working set well below 700 MB
+                Assert.True(peakWorkingSetBytes < 700L * 1024 * 1024, $"Peak working set {peakWorkingSetBytes / (1024.0 * 1024.0):F1} MB exceeded 700 MB");
+            });
+        }
+        finally
+        {
+            if (File.Exists(tempPdf)) File.Delete(tempPdf);
+        }
     }
 
     private static void AssertPdfValid(byte[] pdfBytes, int expectedPages, int expectedWidthPx, int expectedHeightPx, string forbiddenPatientName, string expectedTitle)

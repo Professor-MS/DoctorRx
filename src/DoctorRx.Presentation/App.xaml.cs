@@ -186,7 +186,7 @@ public partial class App : System.Windows.Application
             Serilog.Log.Fatal(stEx, "Startup precondition failed: {Reason} [Ref: {ErrorRef}]", stEx.Reason, errorRef);
 
             MessageBox.Show(
-                $"{stEx.UserGuidance}\n\nTechnical details: {stEx.Message}\nReference ID: {errorRef}",
+                $"{stEx.UserGuidance}\n\nReference ID: {errorRef}",
                 "DoctorRx Startup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

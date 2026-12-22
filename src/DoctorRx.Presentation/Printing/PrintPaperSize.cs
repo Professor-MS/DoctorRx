@@ -25,8 +25,8 @@ public class PrintPaperSize
         HeightWpf = heightWpf;
     }
 
-    public static PrintPaperSize A4 => new(PaperKind.A4, 793.7, 1122.5);
-    public static PrintPaperSize A5 => new(PaperKind.A5, 559.4, 793.7);
+    public static PrintPaperSize A4 => new(PaperKind.A4, 210.0 * 96.0 / 25.4, 297.0 * 96.0 / 25.4);
+    public static PrintPaperSize A5 => new(PaperKind.A5, 148.0 * 96.0 / 25.4, 210.0 * 96.0 / 25.4);
 
     public static PrintPaperSize Custom(double widthWpf, double heightWpf) =>
         new(PaperKind.Custom, widthWpf, heightWpf);
